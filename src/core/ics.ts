@@ -183,6 +183,25 @@ function expandRrule(start: Naive, tz: string, rule: string): number[] {
   return out;
 }
 
+/** Splits a list value at commas that are not escaped ("\\,"); no regex lookbehind (older iOS Safari). */
+function splitUnescapedCommas(value: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === "\\" && i + 1 < value.length) {
+      cur += ch + value[++i];
+      continue;
+    }
+    if (ch === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
 export function parseIcs(text: string): IcsEvent[] {
   if (!text.includes("BEGIN:VCALENDAR")) throw new Error("Antwort enthält keine iCalendar-Daten");
   const raws: RawEvent[] = [];
@@ -254,7 +273,7 @@ export function parseIcs(text: string): IcsEvent[] {
         cur.status = value.trim().toUpperCase();
         break;
       case "CATEGORIES":
-        for (const c of value.split(/(?<!\\),/)) {
+        for (const c of splitUnescapedCommas(value)) {
           const t = unescapeIcsText(c).trim();
           if (t) cur.categories.push(t);
         }
