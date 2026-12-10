@@ -3,6 +3,7 @@
 // Fallback (token service disabled): session-cookie AJAX (`lib/ajax/service.php`) plus
 // HTML scraping of course pages with Moodle 3.x and 4.x selector generations.
 
+import { loadSecret } from "../credentials";
 import { attr, blockText, parseHtml, selectSafe, textOf, type El } from "../html";
 import { MOODLE_BASE, session, AuthError } from "../session";
 import { transport } from "../transport";
@@ -105,8 +106,23 @@ const taskId = (modname: string, cmid: number) => `${modname}-cm:${cmid}`;
 
 // ------------------------------------------------------------------ transport
 
+/** A token the user entered (Moodle › Profil › Sicherheitsschlüssel) was rejected → fall back to token.php. */
+let ownTokenRejected = false;
+
+/** After the user changed their own token: try it again. */
+export function resetOwnToken(): void {
+  ownTokenRejected = false;
+}
+
 async function wsToken(): Promise<string | null> {
   if (session.wsToken) return session.wsToken;
+  if (!ownTokenRejected) {
+    const own = await loadSecret("moodleToken").catch(() => null);
+    if (own) {
+      session.wsToken = own;
+      return own;
+    }
+  }
   if (session.wsUnavailable) return null;
   const c = await session.credentials();
   const res = await transport().request({
@@ -149,6 +165,10 @@ async function wsCall(fn: string, args: Json): Promise<Json> {
     const v: Json = JSON.parse(res.body || "null");
     if (v && typeof v === "object" && !Array.isArray(v) && "exception" in v) {
       if ((v.errorcode === "invalidtoken" || v.errorcode === "accessexception") && !retried) {
+        if (session.wsToken && session.wsToken === (await loadSecret("moodleToken").catch(() => null))) {
+          ownTokenRejected = true;
+          console.warn("Eigener Moodle-Token abgelehnt – hole einen Token über die Anmeldung");
+        }
         session.wsToken = null;
         retried = true;
         continue;

@@ -1,81 +1,52 @@
-// Learning videos for study topics:
+// Learning videos for study topics – no API keys:
 // - always: search links (YouTube, Studyflix)
-// - Studyflix matches via the UniManager server (/api/videos/studyflix)
-// - YouTube matches via the YouTube Data API with the user's own key (optional)
-// - AI: Claude's web search restricted to youtube.com and studyflix.de (optional)
+// - concrete YouTube and Studyflix videos from their public search pages (shared/videoSearch.js):
+//   Windows app via Rust, Android/iOS via native HTTP, browser via the UniManager server
+// - optional AI: Claude's web search restricted to youtube.com and studyflix.de
 
-import { loadSecret } from "../core/credentials";
+import { invoke } from "@tauri-apps/api/core";
 import { syncServer } from "../core/deviceSync";
+import { IS_CAPACITOR, IS_TAURI } from "../core/platform";
+import { parseSearchPage, SEARCH_HEADERS, searchPageUrl, withUmlauts, type VideoSite } from "../../shared/videoSearch.js";
 import { aiJson } from "./ai";
 import type { StudyTopic, VideoLink } from "./studyPlan";
 
 export function searchLinks(query: string): VideoLink[] {
-  const q = encodeURIComponent(query);
   return [
-    { title: "Auf YouTube suchen", url: `https://www.youtube.com/results?search_query=${q}`, source: "suche" },
-    { title: "Auf Studyflix suchen", url: `https://studyflix.de/suche?query=${q}`, source: "suche" },
+    { title: "Auf YouTube suchen", url: searchPageUrl("youtube", query), source: "suche" },
+    { title: "Auf Studyflix suchen", url: searchPageUrl("studyflix", query), source: "suche" },
   ];
 }
 
-const decodeHtml = (s: string) =>
-  s
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-
-export async function studyflixVideos(query: string, max = 2): Promise<VideoLink[]> {
+/** Concrete videos of one platform; [] when no route is available (e.g. browser without server). */
+async function siteVideos(site: VideoSite, query: string, max: number): Promise<VideoLink[]> {
+  if (IS_TAURI) {
+    return parseSearchPage(site, await invoke<string>("video_search_page", { site, query }), max);
+  }
+  if (IS_CAPACITOR) {
+    const { CapacitorHttp } = await import("@capacitor/core");
+    const res = await CapacitorHttp.get({ url: searchPageUrl(site, query), headers: SEARCH_HEADERS, responseType: "text", connectTimeout: 10_000, readTimeout: 20_000 });
+    if (res.status >= 400) throw new Error(`${site === "youtube" ? "YouTube" : "Studyflix"}: HTTP ${res.status}`);
+    return parseSearchPage(site, String(res.data), max);
+  }
   const server = await syncServer();
   if (!server) return [];
-  const res = await fetch(`${server}/api/videos/studyflix?q=${encodeURIComponent(query)}`);
-  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Studyflix-Suche: HTTP ${res.status}`);
-  const items = (await res.json()) as Array<{ title: string; subtitle?: string; duration?: string; url: string; thumbnail?: string }>;
-  return items.slice(0, max).map((v) => ({
-    title: v.subtitle ? `${v.title} (${v.subtitle})` : v.title,
-    url: v.url,
-    source: "studyflix",
-    duration: v.duration,
-    thumbnail: v.thumbnail,
-  }));
+  const res = await fetch(`${server}/api/videos/search?site=${site}&q=${encodeURIComponent(query)}`);
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `Videosuche: HTTP ${res.status}`);
+  return ((await res.json()) as VideoLink[]).slice(0, max);
 }
 
-export async function youtubeVideos(query: string, max = 2): Promise<VideoLink[]> {
-  const key = await loadSecret("youtubeKey");
-  if (!key) return [];
-  const params = new URLSearchParams({
-    part: "snippet",
-    type: "video",
-    maxResults: String(max),
-    relevanceLanguage: "de",
-    regionCode: "DE",
-    safeSearch: "strict",
-    videoEmbeddable: "true",
-    q: query,
-    key,
-  });
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
-  const json = (await res.json().catch(() => ({}))) as {
-    error?: { message?: string };
-    items?: Array<{ id: { videoId?: string }; snippet: { title: string; channelTitle: string; thumbnails?: { medium?: { url: string } } } }>;
-  };
-  if (!res.ok) throw new Error(`YouTube-API: ${json.error?.message ?? `HTTP ${res.status}`}`);
-  return (json.items ?? [])
-    .filter((i) => i.id.videoId)
-    .map((i) => ({
-      title: decodeHtml(i.snippet.title),
-      url: `https://www.youtube.com/watch?v=${i.id.videoId}`,
-      source: "youtube" as const,
-      channel: decodeHtml(i.snippet.channelTitle),
-      thumbnail: i.snippet.thumbnails?.medium?.url,
-    }));
+async function withRetry(site: VideoSite, query: string, max: number): Promise<VideoLink[]> {
+  const first = await siteVideos(site, query, max);
+  if (first.length > 0 || !/(ae|oe|ue)/i.test(query)) return first;
+  const umlauts = withUmlauts(query);
+  return umlauts === query ? first : siteVideos(site, umlauts, max);
 }
 
-/** Concrete videos from Studyflix (server) and YouTube (API key) plus the search links. */
+/** Two YouTube and two Studyflix videos (if found) plus the search links. */
 export async function findVideos(query: string): Promise<{ videos: VideoLink[]; errors: string[] }> {
   const errors: string[] = [];
-  const settled = await Promise.allSettled([studyflixVideos(query), youtubeVideos(query)]);
+  const settled = await Promise.allSettled([withRetry("youtube", query, 2), withRetry("studyflix", query, 2)]);
   const concrete: VideoLink[] = [];
   for (const s of settled) {
     if (s.status === "fulfilled") concrete.push(...s.value);

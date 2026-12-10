@@ -44,6 +44,7 @@ pub fn run() {
             native::save_bytes,
             native::open_bytes,
             native::fetch_public_ics,
+            native::video_search_page,
         ])
         .run(tauri::generate_context!())
         .expect("UniManager konnte nicht gestartet werden");

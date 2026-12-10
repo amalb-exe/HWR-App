@@ -1,4 +1,4 @@
-import { AlarmClock, ArrowLeft, ArrowRight, CalendarCheck, CheckCircle2, GraduationCap, Loader2 } from "lucide-react";
+import { AlarmClock, ArrowLeft, ArrowRight, CalendarCheck, CheckCircle2, GraduationCap, KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
 import TimetableImport from "../components/TimetableImport";
 import { Button, inputClass } from "../components/ui";
@@ -26,7 +26,7 @@ export function clearSharedCourseParam(): void {
   window.history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
 }
 
-const STEPS = ["Stundenplan", "Moodle", "Wecker", "Fertig"] as const;
+const STEPS = ["Stundenplan", "Moodle", "Schlüssel", "Wecker", "Fertig"] as const;
 
 /** First-run wizard after the login: timetable (.ics), personal Moodle calendar URL, lecture alarm. */
 export default function Setup({ onDone }: { onDone: () => void }) {
@@ -35,6 +35,8 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   const [source, setSource] = useState<TimetableSource | null>(null);
   const initialSource: TimetableSource | null = shared ? { url: shared.icsUrl, data: null, fileName: null, label: shared.label, filter: [] } : null;
   const [alarmOn, setAlarmOn] = useState(false);
+  const [aiKey, setAiKey] = useState("");
+  const [moodleToken, setMoodleToken] = useState("");
   const [lead, setLead] = useState(DEFAULT_RULES.leadMin);
   const [calUrl, setCalUrl] = useState("");
   const [calState, setCalState] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,6 +66,11 @@ export default function Setup({ onDone }: { onDone: () => void }) {
       if (source) await api.saveTimetableSource(source);
       await api.setSetting("moodle_calendar_url", calUrl.trim());
       await api.alarm.save({ ...DEFAULT_RULES, enabled: alarmOn, leadMin: lead });
+      if (aiKey.trim()) {
+        await api.ai.saveKey(aiKey);
+        await api.setSetting("ai_mode", "key");
+      }
+      if (moodleToken.trim()) await api.moodleToken.save(moodleToken);
       await api.setSetting("setup_done", "1");
       clearSharedCourseParam();
       onDone();
@@ -76,6 +83,17 @@ export default function Setup({ onDone }: { onDone: () => void }) {
 
   async function next() {
     if (step === 1 && !(await testCalendar())) return;
+    if (step === 2) {
+      // Validate the formats before going on (the values are saved at the end).
+      try {
+        if (aiKey.trim() && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(aiKey.trim())) throw new Error("Der KI-Schlüssel sollte mit „sk-ant-“ beginnen.");
+        if (moodleToken.trim() && !/^[0-9a-f]{32}$/i.test(moodleToken.trim())) throw new Error("Ein Moodle-Token besteht aus 32 Zeichen (0–9, a–f).");
+        setError(null);
+      } catch (e) {
+        setError(errorMessage(e));
+        return;
+      }
+    }
     if (step < STEPS.length - 1) setStep(step + 1);
     else await finish();
   }
@@ -149,6 +167,46 @@ export default function Setup({ onDone }: { onDone: () => void }) {
         {step === 2 && (
           <>
             <h1 className="mb-1 flex items-center gap-2 text-xl font-semibold">
+              <KeyRound className="h-5 w-5 text-blue-600" /> Eigene Schlüssel <span className="text-sm font-normal text-slate-400">(optional)</span>
+            </h1>
+            <p className="mb-4 text-sm text-slate-500 dark:text-neutral-400">
+              Beides bleibt verschlüsselt auf diesem Gerät und kann jederzeit unter Einstellungen geändert werden.
+            </p>
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium">Claude-API-Schlüssel</span>
+              <input
+                className={inputClass}
+                type="password"
+                autoComplete="off"
+                placeholder="sk-ant-…"
+                value={aiKey}
+                onChange={(e) => setAiKey(e.target.value)}
+              />
+              <span className="mt-1 block text-xs text-slate-500 dark:text-neutral-400">
+                Schaltet KI-Zusammenfassungen, Mail-Einordnung, Themen und Lernpläne frei (console.anthropic.com). Ohne Schlüssel arbeitet die
+                App mit eingebauten Regeln.
+              </span>
+            </label>
+            <label className="mt-4 block">
+              <span className="mb-1 block text-sm font-medium">Moodle-Token</span>
+              <input
+                className={inputClass}
+                type="password"
+                autoComplete="off"
+                placeholder="32-stelliger Token"
+                value={moodleToken}
+                onChange={(e) => setMoodleToken(e.target.value)}
+              />
+              <span className="mt-1 block text-xs text-slate-500 dark:text-neutral-400">
+                Nur nötig, wenn Moodle mit deiner Anmeldung keinen Token ausgibt: Moodle › Profil › Einstellungen › Sicherheitsschlüssel.
+              </span>
+            </label>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <h1 className="mb-1 flex items-center gap-2 text-xl font-semibold">
               <AlarmClock className="h-5 w-5 text-blue-600" /> Vorlesungs-Wecker <span className="text-sm font-normal text-slate-400">(optional)</span>
             </h1>
             <p className="mb-4 text-sm text-slate-500 dark:text-neutral-400">
@@ -177,7 +235,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
           </>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <div className="py-4 text-center">
             <CheckCircle2 className="mx-auto mb-3 h-12 w-12 text-green-600" />
             <h1 className="text-xl font-semibold">Alles bereit</h1>
@@ -187,6 +245,8 @@ export default function Setup({ onDone }: { onDone: () => void }) {
               Moodle-Kalender: <b>{calUrl.trim() ? "verbunden" : "nicht eingerichtet"}</b>
               <br />
               Wecker: <b>{alarmOn ? `${lead} Minuten vor der ersten Vorlesung` : "aus"}</b>
+              <br />
+              KI: <b>{aiKey.trim() ? "mit eigenem Schlüssel" : "aus (eingebaute Regeln)"}</b>
               <br />
               Du bleibst angemeldet; der Stundenplan wird lokal gespeichert und ist auch offline verfügbar.
             </p>
@@ -200,7 +260,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
             <ArrowLeft className="h-4 w-4" /> Zurück
           </Button>
           <div className="flex gap-2">
-            {((step === 0 && !source) || (step === 1 && !calUrl.trim())) && (
+            {((step === 0 && !source) || (step === 1 && !calUrl.trim()) || (step === 2 && !aiKey.trim() && !moodleToken.trim())) && (
               <Button variant="ghost" onClick={() => setStep(step + 1)}>
                 Überspringen
               </Button>

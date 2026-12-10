@@ -1,9 +1,9 @@
 import { AlertTriangle, Bell, CalendarCheck, CalendarPlus, Copy, Loader2, LogOut, Mail, RefreshCw, Save } from "lucide-react";
 import AiSettings from "../components/AiSettings";
 import AlarmSettings from "../components/AlarmSettings";
+import MoodleTokenSettings from "../components/MoodleTokenSettings";
 import DevicesSettings from "../components/DevicesSettings";
 import TimetableImport from "../components/TimetableImport";
-import VideoSettings from "../components/VideoSettings";
 import type { TimetableSource } from "../lib/api";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Card, SectionTitle, cx, inputClass } from "../components/ui";
@@ -164,6 +164,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
         >
           <div className="text-sm font-medium sm:text-right">{username ?? "–"}</div>
         </Row>
+        <MoodleTokenSettings />
         <Row label="Abmelden" hint="Entfernt Zugangsdaten, Cache und Offline-Dateien">
           <Button variant="danger" className="w-full" onClick={logout}>
             <LogOut className="h-4 w-4" /> Abmelden
@@ -344,11 +345,6 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
       <SectionTitle>KI (Claude)</SectionTitle>
       <Card>
         <AiSettings />
-      </Card>
-
-      <SectionTitle>Lernvideos</SectionTitle>
-      <Card>
-        <VideoSettings />
       </Card>
 
       <SectionTitle>Geräte</SectionTitle>

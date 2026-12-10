@@ -24,8 +24,10 @@ import { analyzeIcs, labelFromUrl, normalizeIcsUrl, type IcsAnalysis } from "../
 import { calendarTasks, normalizeCalendarUrl } from "../core/moodleCalendar";
 import { IS_CAPACITOR, IS_TAURI } from "../core/platform";
 import { oxCheck } from "../core/scrapers/oxMail";
+import { resetOwnToken } from "../core/scrapers/moodle";
 import { fetchIcsText } from "../core/scrapers/timetable";
 import { lastReport, lectureViews, runSync, type SyncOptions } from "../core/sync";
+import { session } from "../core/session";
 import { transport } from "../core/transport";
 import { aiPing } from "./ai";
 import type { Course, Exam, FileItem, LectureView, MailItem, Settings, SyncReport, Task } from "../core/types";
@@ -257,14 +259,17 @@ export const api = {
     test: aiPing,
   },
 
-  // ---------------------------------------------------------------- learning videos
+  // ---------------------------------------------------------------- own Moodle token (optional)
 
-  videos: {
-    hasYoutubeKey: async (): Promise<boolean> => (await loadSecret("youtubeKey")) != null,
-    /** YouTube Data API key (optional), encrypted on this device only. Empty = remove. */
-    saveYoutubeKey: async (key: string): Promise<void> => {
-      if (key.trim() && !/^[A-Za-z0-9_-]{30,60}$/.test(key.trim())) throw new Error("Das sieht nicht nach einem YouTube-API-Schlüssel aus (AIza…).");
-      await saveSecret("youtubeKey", key);
+  moodleToken: {
+    has: async (): Promise<boolean> => (await loadSecret("moodleToken")) != null,
+    /** Web-service token from Moodle › Profil › Sicherheitsschlüssel; encrypted on this device. Empty = remove. */
+    save: async (token: string): Promise<void> => {
+      if (token.trim() && !/^[0-9a-f]{32}$/i.test(token.trim())) throw new Error("Ein Moodle-Token besteht aus 32 Zeichen (0–9, a–f).");
+      await saveSecret("moodleToken", token);
+      session.wsToken = null;
+      session.wsUnavailable = false;
+      resetOwnToken();
     },
   },
 

@@ -7,10 +7,8 @@
 //   PUT  /api/feed/:token    { ics }         – stores the calendar feed
 //   DELETE /api/feed/:token
 //   GET  /feed/:token.ics                    – webcal subscription
-//   GET  /feed/moodle.ics                    – Moodle calendar export (MOODLE_CALENDAR_URL from .env)
-//   GET  /api/moodle-calendar                – same, as JSON-wrapped text for the web app
 //   POST /api/ai/messages, GET /api/ai/status – Claude access for registered devices (KI-Funktionen)
-//   GET  /api/videos/studyflix?q=            – Studyflix search results for study plans
+//   GET  /api/videos/search?site=&q=         – keyless YouTube/Studyflix results for study plans
 // and serves the built web app from ../dist.
 //
 // Only https://*.hwr-berlin.de may be contacted. Cookie jars live in memory per sid.
@@ -24,6 +22,7 @@ import tls from "node:tls";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSearchPage, SEARCH_HEADERS, searchPageUrl } from "../shared/videoSearch.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -45,17 +44,6 @@ loadEnv(path.join(ROOT, ".env"));
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 UniManager/2.0";
-
-/** Moodle calendar export: full URL, or token + user id. */
-function moodleCalendarUrl() {
-  const full = process.env.MOODLE_CALENDAR_URL?.trim();
-  if (full) return full.replace(/^webcal:/i, "https:");
-  const token = process.env.MOODLE_CALENDAR_TOKEN?.trim();
-  const uid = process.env.MOODLE_USER_ID?.trim();
-  if (!token || !uid) return null;
-  const q = new URLSearchParams({ userid: uid, authtoken: token, preset_what: "all", preset_time: "recentupcoming" });
-  return `https://moodle.hwr-berlin.de/calendar/export_execute.php?${q}`;
-}
 
 function isAllowedHost(url) {
   try {
@@ -378,19 +366,6 @@ fs.mkdirSync(DATA, { recursive: true });
 const feedFile = (token) => path.join(DATA, `feed-${token}.ics`);
 const validToken = (t) => /^[a-f0-9]{32,64}$/.test(t);
 
-let moodleCache = { at: 0, ics: null };
-async function moodleCalendar() {
-  const url = moodleCalendarUrl();
-  if (!url) throw httpError(404, "Kein Moodle-Kalender konfiguriert (MOODLE_CALENDAR_URL in .env)");
-  if (!isAllowedHost(url)) throw httpError(403, "Kalender-URL muss auf hwr-berlin.de zeigen");
-  if (moodleCache.ics && Date.now() - moodleCache.at < 10 * 60_000) return moodleCache.ics;
-  const res = await fetch(url, { headers: { "user-agent": USER_AGENT } });
-  const text = await res.text();
-  if (!res.ok || !text.includes("BEGIN:VCALENDAR")) throw httpError(502, `Moodle-Kalender: ${text.slice(0, 120) || res.status}`);
-  moodleCache = { at: Date.now(), ics: text };
-  return text;
-}
-
 // ------------------------------------------------------------------ public calendars (any host)
 
 function isPrivateAddress(ip) {
@@ -676,53 +651,23 @@ async function handleAi(req, res, pathname) {
   throw httpError(404, "Unbekannter Endpunkt");
 }
 
-// ------------------------------------------------------------------ learning videos (Studyflix search)
-// Reads the public Studyflix search page and returns the first video cards (title, topic, duration).
+// ------------------------------------------------------------------ learning videos (keyless)
+// YouTube and Studyflix search pages, parsed by shared/videoSearch.js (no API key needed).
 
-const studyflixCache = new Map(); // query → { at, items }
+const videoCache = new Map(); // site|query → { at, items }
 
-function decodeHtmlEntities(s) {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-}
-
-async function studyflixSearch(rawQuery, retried = false) {
+async function videoSearch(site, rawQuery) {
+  if (site !== "youtube" && site !== "studyflix") throw httpError(400, "Unbekannte Plattform");
   const q = String(rawQuery ?? "").trim().slice(0, 100);
   if (!q) throw httpError(400, "Suchbegriff fehlt");
-  const hit = studyflixCache.get(q.toLowerCase());
+  const key = `${site}|${q.toLowerCase()}`;
+  const hit = videoCache.get(key);
   if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.items;
-  const res = await fetch(`https://studyflix.de/suche?query=${encodeURIComponent(q)}`, {
-    headers: { "user-agent": USER_AGENT, "accept-language": "de-DE,de;q=0.9" },
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!res.ok) throw httpError(502, `Studyflix antwortet mit HTTP ${res.status}`);
-  const html = await res.text();
-  const items = [];
-  for (const m of html.matchAll(/<a class="video-card[^"]*" href="(\/[a-z0-9-]+\/[a-z0-9-]+-\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
-    const inner = m[2];
-    const title = /<div class="title[^"]*">([^<]+)/.exec(inner)?.[1]?.trim();
-    if (!title) continue;
-    items.push({
-      title: decodeHtmlEntities(title),
-      subtitle: decodeHtmlEntities(/<div class="subtitle[^"]*">([^<]+)/.exec(inner)?.[1]?.trim() ?? "") || undefined,
-      duration: /Dauer:\s*([\d:]+)/.exec(inner)?.[1],
-      url: `https://studyflix.de${m[1]}`,
-      thumbnail: /<img[^>]*src="(https:\/\/assets\.studyflix\.de\/[^"]+)"/.exec(inner)?.[1],
-    });
-    if (items.length >= 4) break;
-  }
-  // "Elastizitaeten" → second try with umlauts ("Elastizitäten").
-  if (items.length === 0 && !retried && /(ae|oe|ue)/i.test(q)) {
-    const umlauts = q.replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/Ae/g, "Ä").replace(/Oe/g, "Ö").replace(/Ue/g, "Ü");
-    if (umlauts !== q) items.push(...(await studyflixSearch(umlauts, true)));
-  }
-  studyflixCache.set(q.toLowerCase(), { at: Date.now(), items });
-  if (studyflixCache.size > 500) studyflixCache.delete(studyflixCache.keys().next().value);
+  const res = await fetch(searchPageUrl(site, q), { headers: SEARCH_HEADERS, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw httpError(502, `${site === "youtube" ? "YouTube" : "Studyflix"} antwortet mit HTTP ${res.status}`);
+  const items = parseSearchPage(site, await res.text(), 4);
+  videoCache.set(key, { at: Date.now(), items });
+  if (videoCache.size > 1000) videoCache.delete(videoCache.keys().next().value);
   return items;
 }
 
@@ -804,9 +749,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (pathname.startsWith("/api/sync/")) return await handleSync(req, res, pathname, ip);
     if (pathname.startsWith("/api/ai/")) return await handleAi(req, res, pathname);
-    if (req.method === "GET" && pathname === "/api/videos/studyflix") {
-      rateLimit(`videos:${ip}`, 60, 60_000);
-      return sendJson(res, 200, await studyflixSearch(new URL(req.url, "http://x").searchParams.get("q")));
+    if (req.method === "GET" && pathname === "/api/videos/search") {
+      rateLimit(`videos:${ip}`, 90, 60_000);
+      const params = new URL(req.url, "http://x").searchParams;
+      return sendJson(res, 200, await videoSearch(params.get("site"), params.get("q")));
     }
     if (req.method === "POST" && pathname === "/api/public-ics") {
       const { url } = await readJson(req, 16 * 1024);
@@ -855,14 +801,6 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
     }
-    if (req.method === "GET" && pathname === "/api/moodle-calendar") {
-      return sendJson(res, 200, { ics: await moodleCalendar() });
-    }
-    if (req.method === "GET" && pathname === "/feed/moodle.ics") {
-      const ics = await moodleCalendar();
-      res.writeHead(200, { "content-type": "text/calendar; charset=utf-8", "cache-control": "no-cache" });
-      return res.end(ics);
-    }
     const feedGet = pathname.match(/^\/feed\/([a-f0-9]+)\.ics$/);
     if (req.method === "GET" && feedGet) {
       const f = feedFile(feedGet[1]);
@@ -882,5 +820,4 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`UniManager-Relay läuft auf http://${HOST}:${PORT}`);
-  console.log(moodleCalendarUrl() ? "Moodle-Kalender: konfiguriert (/feed/moodle.ics)" : "Moodle-Kalender: nicht konfiguriert");
 });

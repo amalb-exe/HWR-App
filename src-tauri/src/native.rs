@@ -375,3 +375,30 @@ pub async fn fetch_public_ics(url: String) -> AppResult<String> {
     }
     Ok(text)
 }
+
+// ------------------------------------------------------------------ learning videos (keyless)
+
+/// HTML of a YouTube or Studyflix search page (fixed URL templates only); parsed in the webview
+/// by shared/videoSearch.js – no API key involved.
+#[tauri::command]
+pub async fn video_search_page(site: String, query: String) -> AppResult<String> {
+    let q: String = url::form_urlencoded::byte_serialize(query.trim().chars().take(100).collect::<String>().as_bytes()).collect();
+    let target = match site.as_str() {
+        "youtube" => format!("https://www.youtube.com/results?search_query={q}&hl=de&gl=DE"),
+        "studyflix" => format!("https://studyflix.de/suche?query={q}"),
+        _ => return Err(AppError::Other("Unbekannte Plattform".into())),
+    };
+    let client = Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .build()?;
+    let res = client
+        .get(target)
+        .header(header::ACCEPT_LANGUAGE, "de-DE,de;q=0.9")
+        .header(header::COOKIE, "SOCS=CAI; CONSENT=PENDING+987")
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(res.text().await?)
+}

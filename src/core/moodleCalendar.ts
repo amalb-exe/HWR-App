@@ -1,14 +1,11 @@
 // Personal Moodle calendar export (export_execute.php?userid=…&authtoken=…).
 // Each user stores their own URL locally (setting "moodle_calendar_url"); it is fetched through the
 // transport (Rust or relay) like every other HWR request and never leaves the device otherwise.
-// Web fallback: a URL configured on the relay (.env MOODLE_CALENDAR_URL).
 // Events are merged into the task list as a supplement to (or fallback for) the Moodle sync.
 
 import { getSetting } from "./db";
 import { parseIcs } from "./ics";
-import { IS_TAURI } from "./platform";
 import { isAllowedHost, transport, TransportError } from "./transport";
-import { PROXY_BASE } from "./transport/web";
 import type { Task } from "./types";
 
 export const MOODLE_CALENDAR_PATH = "/calendar/export_execute.php";
@@ -27,29 +24,16 @@ export function normalizeCalendarUrl(raw: string): string {
   return u.toString();
 }
 
+/** The user's own calendar export URL (Setup / Einstellungen › Moodle-Kalender); null if none. */
 async function loadIcs(): Promise<string | null> {
   const own = await getSetting("moodle_calendar_url");
-  if (own) {
-    const res = await transport().request({ method: "GET", url: own });
-    if (res.status >= 400) throw new TransportError(`Moodle-Kalender: HTTP ${res.status}`);
-    if (!res.body.includes("BEGIN:VCALENDAR")) {
-      throw new TransportError(`Moodle-Kalender: ${res.body.trim().slice(0, 80) || "keine Kalenderdaten"} – URL in den Einstellungen prüfen`);
-    }
-    return res.body;
+  if (!own) return null;
+  const res = await transport().request({ method: "GET", url: own });
+  if (res.status >= 400) throw new TransportError(`Moodle-Kalender: HTTP ${res.status}`);
+  if (!res.body.includes("BEGIN:VCALENDAR")) {
+    throw new TransportError(`Moodle-Kalender: ${res.body.trim().slice(0, 80) || "keine Kalenderdaten"} – URL in den Einstellungen prüfen`);
   }
-  if (IS_TAURI) return null;
-  let res: Response;
-  try {
-    res = await fetch(`${PROXY_BASE}/api/moodle-calendar`);
-  } catch {
-    return null;
-  }
-  if (res.status === 404) return null; // not configured on the relay either
-  if (!res.ok) {
-    const j = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(j.error ?? `Moodle-Kalender: HTTP ${res.status}`);
-  }
-  return ((await res.json()) as { ics: string }).ics;
+  return res.body;
 }
 
 /** Moodle HTML-escapes text inside the ICS (e.g. "&amp;"). */

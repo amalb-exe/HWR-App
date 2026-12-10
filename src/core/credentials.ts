@@ -51,16 +51,18 @@ async function webLoad(): Promise<Credentials | null> {
   return text ? (JSON.parse(text) as Credentials) : null;
 }
 
+export type SecretId = "anthropicKey" | "moodleToken";
+
 /**
- * Other device-local secrets (AI and YouTube API keys): AES-GCM with the same non-extractable key,
+ * Other device-local secrets (own Claude API key, own Moodle web-service token): AES-GCM with the same non-extractable key,
  * on every platform. Never synced to other devices.
  */
-export async function saveSecret(id: "anthropicKey" | "youtubeKey", value: string): Promise<void> {
+export async function saveSecret(id: SecretId, value: string): Promise<void> {
   if (value.trim()) await encryptTo(id, value.trim());
   else await db.secrets.delete(id);
 }
 
-export async function loadSecret(id: "anthropicKey" | "youtubeKey"): Promise<string | null> {
+export async function loadSecret(id: SecretId): Promise<string | null> {
   return decryptFrom(id);
 }
 
