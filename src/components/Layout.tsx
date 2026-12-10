@@ -1,4 +1,5 @@
 import {
+  BookOpenCheck,
   CalendarDays,
   FolderOpen,
   GraduationCap,
@@ -16,7 +17,7 @@ import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
 import { cx } from "./ui";
 
-export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "exams" | "settings";
+export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "settings";
 
 const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
@@ -24,12 +25,13 @@ const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "inbox", label: "Postfach", icon: Inbox },
   { id: "tasks", label: "Aufgaben", icon: ListChecks },
   { id: "documents", label: "Dokumente", icon: FolderOpen },
+  { id: "study", label: "Lernplan", icon: BookOpenCheck },
   { id: "exams", label: "Prüfungen", icon: GraduationCap },
   { id: "settings", label: "Einstellungen", icon: SettingsIcon },
 ];
 
 /** Bottom tab bar on phones; everything else lives in the "Mehr" sheet. */
-const MOBILE_TABS: ViewId[] = ["timetable", "inbox", "documents", "tasks"];
+const MOBILE_TABS: ViewId[] = ["timetable", "inbox", "documents", "study"];
 
 function SyncButton({ compact }: { compact: boolean }) {
   const { sync, syncing, progress, settings } = useData();

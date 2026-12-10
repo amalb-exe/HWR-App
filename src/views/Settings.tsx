@@ -3,6 +3,7 @@ import AiSettings from "../components/AiSettings";
 import AlarmSettings from "../components/AlarmSettings";
 import DevicesSettings from "../components/DevicesSettings";
 import TimetableImport from "../components/TimetableImport";
+import VideoSettings from "../components/VideoSettings";
 import type { TimetableSource } from "../lib/api";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Card, SectionTitle, cx, inputClass } from "../components/ui";
@@ -343,6 +344,11 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
       <SectionTitle>KI (Claude)</SectionTitle>
       <Card>
         <AiSettings />
+      </Card>
+
+      <SectionTitle>Lernvideos</SectionTitle>
+      <Card>
+        <VideoSettings />
       </Card>
 
       <SectionTitle>Geräte</SectionTitle>

@@ -10,6 +10,7 @@
 //   GET  /feed/moodle.ics                    – Moodle calendar export (MOODLE_CALENDAR_URL from .env)
 //   GET  /api/moodle-calendar                – same, as JSON-wrapped text for the web app
 //   POST /api/ai/messages, GET /api/ai/status – Claude access for registered devices (KI-Funktionen)
+//   GET  /api/videos/studyflix?q=            – Studyflix search results for study plans
 // and serves the built web app from ../dist.
 //
 // Only https://*.hwr-berlin.de may be contacted. Cookie jars live in memory per sid.
@@ -675,6 +676,51 @@ async function handleAi(req, res, pathname) {
   throw httpError(404, "Unbekannter Endpunkt");
 }
 
+// ------------------------------------------------------------------ learning videos (Studyflix search)
+// Reads the public Studyflix search page and returns the first video cards (title, topic, duration).
+
+const studyflixCache = new Map(); // query → { at, items }
+
+function decodeHtmlEntities(s) {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+async function studyflixSearch(rawQuery) {
+  const q = String(rawQuery ?? "").trim().slice(0, 100);
+  if (!q) throw httpError(400, "Suchbegriff fehlt");
+  const hit = studyflixCache.get(q.toLowerCase());
+  if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.items;
+  const res = await fetch(`https://studyflix.de/suche?query=${encodeURIComponent(q)}`, {
+    headers: { "user-agent": USER_AGENT, "accept-language": "de-DE,de;q=0.9" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw httpError(502, `Studyflix antwortet mit HTTP ${res.status}`);
+  const html = await res.text();
+  const items = [];
+  for (const m of html.matchAll(/<a class="video-card[^"]*" href="(\/[a-z0-9-]+\/[a-z0-9-]+-\d+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const inner = m[2];
+    const title = /<div class="title[^"]*">([^<]+)/.exec(inner)?.[1]?.trim();
+    if (!title) continue;
+    items.push({
+      title: decodeHtmlEntities(title),
+      subtitle: decodeHtmlEntities(/<div class="subtitle[^"]*">([^<]+)/.exec(inner)?.[1]?.trim() ?? "") || undefined,
+      duration: /Dauer:\s*([\d:]+)/.exec(inner)?.[1],
+      url: `https://studyflix.de${m[1]}`,
+      thumbnail: /<img[^>]*src="(https:\/\/assets\.studyflix\.de\/[^"]+)"/.exec(inner)?.[1],
+    });
+    if (items.length >= 4) break;
+  }
+  studyflixCache.set(q.toLowerCase(), { at: Date.now(), items });
+  if (studyflixCache.size > 500) studyflixCache.delete(studyflixCache.keys().next().value);
+  return items;
+}
+
 // ------------------------------------------------------------------ http server
 function httpError(status, message) {
   const e = new Error(message);
@@ -734,7 +780,13 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://x");
   const ip = req.socket.remoteAddress ?? "?";
   // The sync API is used by the desktop/mobile apps from other origins; it is token-based (no cookies).
-  if (pathname.startsWith("/api/sync/") || pathname.startsWith("/api/ai/") || pathname === "/api/imap/recent" || pathname === "/api/public-ics") {
+  if (
+    pathname.startsWith("/api/sync/") ||
+    pathname.startsWith("/api/ai/") ||
+    pathname.startsWith("/api/videos/") ||
+    pathname === "/api/imap/recent" ||
+    pathname === "/api/public-ics"
+  ) {
     res.setHeader("access-control-allow-origin", "*");
     res.setHeader("access-control-allow-headers", "authorization, content-type");
     res.setHeader("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
@@ -747,6 +799,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (pathname.startsWith("/api/sync/")) return await handleSync(req, res, pathname, ip);
     if (pathname.startsWith("/api/ai/")) return await handleAi(req, res, pathname);
+    if (req.method === "GET" && pathname === "/api/videos/studyflix") {
+      rateLimit(`videos:${ip}`, 60, 60_000);
+      return sendJson(res, 200, await studyflixSearch(new URL(req.url, "http://x").searchParams.get("q")));
+    }
     if (req.method === "POST" && pathname === "/api/public-ics") {
       const { url } = await readJson(req, 16 * 1024);
       return sendJson(res, 200, { text: await fetchPublicIcs(url) });

@@ -8,6 +8,7 @@ import Onboarding from "./views/Onboarding";
 import Dashboard from "./views/Dashboard";
 import Timetable from "./views/Timetable";
 import Inbox from "./views/Inbox";
+import StudyPlanView from "./views/StudyPlan";
 import Tasks from "./views/Tasks";
 import Documents from "./views/Documents";
 import Exams from "./views/Exams";
@@ -66,6 +67,7 @@ export default function App() {
         {view === "inbox" && <Inbox />}
         {view === "tasks" && <Tasks />}
         {view === "documents" && <Documents />}
+        {view === "study" && <StudyPlanView />}
         {view === "exams" && <Exams />}
         {view === "settings" && (
           <SettingsView

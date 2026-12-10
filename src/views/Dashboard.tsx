@@ -12,6 +12,7 @@ import { useData } from "../lib/store";
 import { bucketOf, sortByUrgency } from "../lib/tasks";
 import { api } from "../lib/api";
 import { buildInbox, loadMailMeta, mailHashes, parseOverrides, type InboxItem } from "../lib/inbox";
+import { fmtHours, parsePlans, schedule, todayKey } from "../lib/studyPlan";
 import type { OverrideInfo } from "../core/types";
 
 export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
@@ -43,6 +44,12 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => v
         .slice(0, 6),
     [tasks, now],
   );
+  const studyToday = useMemo(() => {
+    const day = todayKey();
+    return parsePlans(settings.study_plans).flatMap((p) =>
+      (schedule(p, day).days.find((d) => d.date === day)?.sessions ?? []).map((s) => ({ ...s, plan: p.title })),
+    );
+  }, [settings.study_plans]);
   const changes = useMemo(
     () => lectures.filter((l) => l.overrideInfo && l.endTs > now).sort((a, b) => a.startTs - b.startTs).slice(0, 6),
     [lectures, now],
@@ -113,6 +120,35 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => v
         </div>
 
         <div>
+          {studyToday.length > 0 && (
+            <>
+              <SectionTitle
+                right={
+                  <button onClick={() => onNavigate("study")} className="flex items-center text-xs font-medium text-blue-600">
+                    Lernplan <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                }
+              >
+                Heute lernen
+              </SectionTitle>
+              <Card className="divide-y divide-slate-900/5 dark:divide-white/5">
+                {studyToday.map((s, i) => (
+                  <button
+                    key={i}
+                    onClick={() => onNavigate("study")}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                  >
+                    <span className="w-14 shrink-0 text-xs tabular-nums text-slate-500">{fmtHours(s.hours)}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{s.title}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-neutral-400">{s.plan}</div>
+                    </div>
+                  </button>
+                ))}
+              </Card>
+            </>
+          )}
+
           {importantMails.length > 0 && (
             <>
               <SectionTitle

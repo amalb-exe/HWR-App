@@ -54,6 +54,7 @@ const EDITABLE = new Set([
   "docs_mode",
   "doc_org",
   "doc_topics_ai",
+  "study_plans",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
@@ -254,6 +255,17 @@ export const api = {
       await saveSecret("anthropicKey", key);
     },
     test: aiPing,
+  },
+
+  // ---------------------------------------------------------------- learning videos
+
+  videos: {
+    hasYoutubeKey: async (): Promise<boolean> => (await loadSecret("youtubeKey")) != null,
+    /** YouTube Data API key (optional), encrypted on this device only. Empty = remove. */
+    saveYoutubeKey: async (key: string): Promise<void> => {
+      if (key.trim() && !/^[A-Za-z0-9_-]{30,60}$/.test(key.trim())) throw new Error("Das sieht nicht nach einem YouTube-API-Schlüssel aus (AIza…).");
+      await saveSecret("youtubeKey", key);
+    },
   },
 
   // ---------------------------------------------------------------- alarm
