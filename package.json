@@ -19,6 +19,7 @@
     "ios:open": "cap open ios"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@capacitor/android": "^9.1.1",
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.1",

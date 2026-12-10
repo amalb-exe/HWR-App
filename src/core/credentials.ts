@@ -22,25 +22,46 @@ async function webKey(): Promise<CryptoKey> {
   return key;
 }
 
-async function webSave(c: Credentials): Promise<void> {
+async function encryptTo(id: string, text: string): Promise<void> {
   const key = await webKey();
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plain = new TextEncoder().encode(JSON.stringify(c));
-  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
-  await db.secrets.put({ id: "credentials", value: { iv, ciphertext } satisfies EncryptedBlob });
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text));
+  await db.secrets.put({ id, value: { iv, ciphertext } satisfies EncryptedBlob });
 }
 
-async function webLoad(): Promise<Credentials | null> {
-  const row = await db.secrets.get("credentials");
+async function decryptFrom(id: string): Promise<string | null> {
+  const row = await db.secrets.get(id);
   if (!row) return null;
   const blob = row.value as EncryptedBlob;
   try {
     const key = await webKey();
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: blob.iv }, key, blob.ciphertext);
-    return JSON.parse(new TextDecoder().decode(plain)) as Credentials;
+    return new TextDecoder().decode(plain);
   } catch {
     return null;
   }
+}
+
+async function webSave(c: Credentials): Promise<void> {
+  await encryptTo("credentials", JSON.stringify(c));
+}
+
+async function webLoad(): Promise<Credentials | null> {
+  const text = await decryptFrom("credentials");
+  return text ? (JSON.parse(text) as Credentials) : null;
+}
+
+/**
+ * Other device-local secrets (AI and YouTube API keys): AES-GCM with the same non-extractable key,
+ * on every platform. Never synced to other devices.
+ */
+export async function saveSecret(id: "anthropicKey" | "youtubeKey", value: string): Promise<void> {
+  if (value.trim()) await encryptTo(id, value.trim());
+  else await db.secrets.delete(id);
+}
+
+export async function loadSecret(id: "anthropicKey" | "youtubeKey"): Promise<string | null> {
+  return decryptFrom(id);
 }
 
 let cached: Credentials | null | undefined;

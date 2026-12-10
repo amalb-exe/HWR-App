@@ -1,4 +1,5 @@
 import { AlertTriangle, Bell, CalendarCheck, CalendarPlus, Copy, Loader2, LogOut, Mail, RefreshCw, Save } from "lucide-react";
+import AiSettings from "../components/AiSettings";
 import AlarmSettings from "../components/AlarmSettings";
 import DevicesSettings from "../components/DevicesSettings";
 import TimetableImport from "../components/TimetableImport";
@@ -337,6 +338,11 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             </Button>
           </Row>
         )}
+      </Card>
+
+      <SectionTitle>KI (Claude)</SectionTitle>
+      <Card>
+        <AiSettings />
       </Card>
 
       <SectionTitle>Geräte</SectionTitle>

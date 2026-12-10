@@ -19,6 +19,37 @@ export interface SecretRow {
   value: unknown;
 }
 
+/** Triage + TL;DR of one mail, produced by the rules or by the AI. */
+export interface MailMetaRow {
+  id: string;
+  important: boolean;
+  category: string;
+  reason: string;
+  tldr: string[];
+  by: "ai";
+  /** Hash of subject + body the result belongs to (re-run when the mail changed). */
+  hash: string;
+  at: number;
+}
+
+/** Text extracted from a course document (PDF, PPTX, DOCX) for topic detection and study plans. */
+export interface DocTextRow {
+  fileId: string;
+  courseId: number;
+  title: string;
+  headings: string[];
+  excerpt: string;
+  pages: number;
+  extractedAt: number;
+  error: string | null;
+}
+
+export interface AiCacheRow {
+  key: string;
+  value: unknown;
+  at: number;
+}
+
 export class UniDb extends Dexie {
   settings!: Table<SettingRow, string>;
   lectures!: Table<Lecture, string>;
@@ -30,6 +61,9 @@ export class UniDb extends Dexie {
   blobs!: Table<BlobRow, string>;
   exams!: Table<Exam, number>;
   secrets!: Table<SecretRow, string>;
+  mailMeta!: Table<MailMetaRow, string>;
+  docText!: Table<DocTextRow, string>;
+  aiCache!: Table<AiCacheRow, string>;
 
   constructor() {
     super("unimanager");
@@ -44,6 +78,12 @@ export class UniDb extends Dexie {
       blobs: "id",
       exams: "++id, exam_date",
       secrets: "id",
+    });
+    // v2: inbox triage, document texts, AI result cache
+    this.version(2).stores({
+      mailMeta: "id",
+      docText: "fileId, courseId",
+      aiCache: "key",
     });
   }
 }
@@ -82,8 +122,14 @@ export async function relaySessionId(): Promise<string> {
 
 /** Wipes everything except user-entered exam data. */
 export async function clearCache(): Promise<void> {
-  await db.transaction("rw", [db.settings, db.lectures, db.mails, db.overrides, db.courses, db.tasks, db.files, db.blobs, db.secrets], async () => {
+  await db.transaction(
+    "rw",
+    [db.settings, db.lectures, db.mails, db.overrides, db.courses, db.tasks, db.files, db.blobs, db.secrets, db.mailMeta, db.docText, db.aiCache],
+    async () => {
     await Promise.all([
+      db.mailMeta.clear(),
+      db.docText.clear(),
+      db.aiCache.clear(),
       db.settings.clear(),
       db.lectures.clear(),
       db.mails.clear(),
@@ -94,5 +140,6 @@ export async function clearCache(): Promise<void> {
       db.blobs.clear(),
       db.secrets.clear(),
     ]);
-  });
+    },
+  );
 }

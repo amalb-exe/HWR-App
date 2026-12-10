@@ -9,6 +9,7 @@
 //   GET  /feed/:token.ics                    – webcal subscription
 //   GET  /feed/moodle.ics                    – Moodle calendar export (MOODLE_CALENDAR_URL from .env)
 //   GET  /api/moodle-calendar                – same, as JSON-wrapped text for the web app
+//   POST /api/ai/messages, GET /api/ai/status – Claude access for registered devices (KI-Funktionen)
 // and serves the built web app from ../dist.
 //
 // Only https://*.hwr-berlin.de may be contacted. Cookie jars live in memory per sid.
@@ -17,6 +18,7 @@ import crypto from "node:crypto";
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
 import tls from "node:tls";
 import fs from "node:fs";
 import path from "node:path";
@@ -578,6 +580,101 @@ async function handleSync(req, res, pathname, ip) {
   throw httpError(404, "Unbekannter Endpunkt");
 }
 
+// ------------------------------------------------------------------ Claude API (KI-Funktionen)
+// Registered devices of an account may use the server's Claude access (ANTHROPIC_API_KEY in .env,
+// or the credentials of `ant auth login` on this machine). Only the request shape the app needs
+// is forwarded: allow-listed models, capped max_tokens, JSON output, web search on video sites.
+
+const AI_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+const AI_FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-sonnet-5-5"]);
+const AI_SEARCH_DOMAINS = new Set(["youtube.com", "www.youtube.com", "youtu.be", "studyflix.de"]);
+const AI_DAILY_LIMIT = Number(process.env.AI_DAILY_LIMIT ?? 300);
+const aiUsage = new Map(); // account → { day, n }
+
+let aiClientPromise = null;
+async function aiClient() {
+  if (!aiClientPromise) {
+    aiClientPromise = import("@anthropic-ai/sdk")
+      .then(({ default: Anthropic }) => ({ Anthropic, client: new Anthropic({ maxRetries: 2 }) }))
+      .catch((e) => {
+        aiClientPromise = null;
+        throw httpError(503, `KI auf dem Server nicht eingerichtet: ${e.message}`);
+      });
+  }
+  return aiClientPromise;
+}
+
+function sanitizeAiParams(body) {
+  const { model, max_tokens, system, messages, output_config, tools } = body ?? {};
+  if (!AI_MODELS.has(model)) throw httpError(400, "Modell nicht erlaubt");
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > 12) throw httpError(400, "Ungültige Nachrichten");
+  if (system !== undefined && typeof system !== "string") throw httpError(400, "Ungültige Systemanweisung");
+  const params = {
+    model,
+    max_tokens: Math.min(32000, Math.max(256, Number(max_tokens) || 16000)),
+    messages,
+    ...(system ? { system } : {}),
+  };
+  if (output_config && typeof output_config === "object") {
+    const oc = {};
+    if (["low", "medium", "high"].includes(output_config.effort)) oc.effort = output_config.effort;
+    if (output_config.format?.type === "json_schema" && typeof output_config.format.schema === "object") oc.format = output_config.format;
+    params.output_config = oc;
+  }
+  if (tools !== undefined) {
+    if (!Array.isArray(tools) || tools.length !== 1) throw httpError(400, "Werkzeuge nicht erlaubt");
+    const t = tools[0];
+    const domains = Array.isArray(t?.allowed_domains) ? t.allowed_domains : [];
+    if (t?.type !== "web_search_20260318" || domains.length === 0 || domains.some((d) => !AI_SEARCH_DOMAINS.has(d))) {
+      throw httpError(400, "Nur Websuche auf Video-Plattformen ist erlaubt");
+    }
+    params.tools = [{ type: "web_search_20260318", name: "web_search", allowed_domains: domains, max_uses: Math.min(10, Number(t.max_uses) || 5) }];
+  }
+  return params;
+}
+
+async function handleAi(req, res, pathname) {
+  if (req.method === "GET" && pathname === "/api/ai/status") {
+    const hasCredentials =
+      !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_PROFILE) ||
+      fs.existsSync(path.join(os.homedir(), ".config", "anthropic"));
+    try {
+      await aiClient();
+      return sendJson(res, 200, hasCredentials
+        ? { available: true, models: [...AI_MODELS] }
+        : { available: false, reason: "Kein Claude-Zugang auf dem Server: ANTHROPIC_API_KEY in .env setzen oder `ant auth login` ausführen" });
+    } catch (e) {
+      return sendJson(res, 200, { available: false, reason: e.message });
+    }
+  }
+  if (req.method === "POST" && pathname === "/api/ai/messages") {
+    const { acc } = authDevice(req);
+    const day = new Date().toISOString().slice(0, 10);
+    const u = aiUsage.get(acc.user);
+    const n = u && u.day === day ? u.n : 0;
+    if (n >= AI_DAILY_LIMIT) throw httpError(429, `Tageslimit von ${AI_DAILY_LIMIT} KI-Anfragen erreicht`);
+    aiUsage.set(acc.user, { day, n: n + 1 });
+
+    const params = sanitizeAiParams(await readJson(req, 4 * 1024 * 1024));
+    const { Anthropic, client } = await aiClient();
+    try {
+      const message = await client.beta.messages.create({
+        ...params,
+        ...(AI_FALLBACK_MODELS.has(params.model) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+      });
+      return sendJson(res, 200, message);
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) throw httpError(502, "Claude-Zugang des Servers ungültig (ANTHROPIC_API_KEY oder `ant auth login` prüfen)");
+      if (e instanceof Anthropic.CredentialsError) throw httpError(503, "Kein Claude-Zugang auf dem Server: ANTHROPIC_API_KEY in .env setzen oder `ant auth login` ausführen");
+      if (e instanceof Anthropic.RateLimitError) throw httpError(429, "Claude-API: zu viele Anfragen, bitte gleich erneut versuchen");
+      if (e instanceof Anthropic.BadRequestError) throw httpError(400, `Claude-API: ${e.message}`);
+      if (e instanceof Anthropic.APIError) throw httpError(502, `Claude-API-Fehler ${e.status ?? ""}: ${e.message}`);
+      throw httpError(502, `Claude-API nicht erreichbar: ${e.message}`);
+    }
+  }
+  throw httpError(404, "Unbekannter Endpunkt");
+}
+
 // ------------------------------------------------------------------ http server
 function httpError(status, message) {
   const e = new Error(message);
@@ -637,7 +734,7 @@ const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://x");
   const ip = req.socket.remoteAddress ?? "?";
   // The sync API is used by the desktop/mobile apps from other origins; it is token-based (no cookies).
-  if (pathname.startsWith("/api/sync/") || pathname === "/api/imap/recent" || pathname === "/api/public-ics") {
+  if (pathname.startsWith("/api/sync/") || pathname.startsWith("/api/ai/") || pathname === "/api/imap/recent" || pathname === "/api/public-ics") {
     res.setHeader("access-control-allow-origin", "*");
     res.setHeader("access-control-allow-headers", "authorization, content-type");
     res.setHeader("access-control-allow-methods", "GET, POST, PATCH, DELETE, OPTIONS");
@@ -649,6 +746,7 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     if (pathname.startsWith("/api/sync/")) return await handleSync(req, res, pathname, ip);
+    if (pathname.startsWith("/api/ai/")) return await handleAi(req, res, pathname);
     if (req.method === "POST" && pathname === "/api/public-ics") {
       const { url } = await readJson(req, 16 * 1024);
       return sendJson(res, 200, { text: await fetchPublicIcs(url) });

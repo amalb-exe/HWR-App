@@ -3,7 +3,7 @@
 
 import { alarmIcs, applyAlarms, parseRules, planAlarms, shortcutUrl, type AlarmRules, type PlannedAlarm } from "../core/alarm";
 import { authStatus, login, logout } from "../core/auth";
-import { loadCredentials } from "../core/credentials";
+import { loadCredentials, loadSecret, saveSecret } from "../core/credentials";
 import { allSettings, db, deleteSetting, getSetting, setSetting } from "../core/db";
 import {
   describeDevice,
@@ -27,6 +27,7 @@ import { oxCheck } from "../core/scrapers/oxMail";
 import { fetchIcsText } from "../core/scrapers/timetable";
 import { lastReport, lectureViews, runSync, type SyncOptions } from "../core/sync";
 import { transport } from "../core/transport";
+import { aiPing } from "./ai";
 import type { Course, Exam, FileItem, LectureView, MailItem, Settings, SyncReport, Task } from "../core/types";
 
 /** Settings the UI may change. */
@@ -46,6 +47,9 @@ const EDITABLE = new Set([
   "setup_done",
   "alarm_rules",
   "sync_server",
+  "ai_mode",
+  "ai_model",
+  "ai_auto",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
@@ -135,6 +139,7 @@ export const api = {
     if (value !== "" && key === "timetable_ics_url") value = normalizeIcsUrl(value);
     if (value !== "" && key === "alarm_rules") value = JSON.stringify(parseRules(value));
     if (value !== "" && key === "sync_server" && !/^https?:\/\/[^/\s]+/i.test(value)) throw new Error("Server-Adresse muss mit https:// beginnen.");
+    if (key === "ai_mode" && !["off", "server", "key"].includes(value)) throw new Error("Ungültiger KI-Modus.");
     if (key === "timetable_ics_data" && rawValue.length > 0) value = rawValue; // keep the file byte-exact
     if (value === "") await deleteSetting(key);
     else await setSetting(key, value);
@@ -220,6 +225,29 @@ export const api = {
       await register(creds, server);
       await exchange();
     },
+  },
+
+  // ---------------------------------------------------------------- AI
+
+  ai: {
+    /** Whether the UniManager server offers Claude access. */
+    serverStatus: async (): Promise<{ available: boolean; reason?: string }> => {
+      const server = await syncServer();
+      if (!server) return { available: false, reason: "Kein UniManager-Server eingerichtet" };
+      try {
+        const res = await fetch(`${server}/api/ai/status`);
+        return (await res.json()) as { available: boolean; reason?: string };
+      } catch (e) {
+        return { available: false, reason: `Server nicht erreichbar: ${errorMessage(e)}` };
+      }
+    },
+    hasKey: async (): Promise<boolean> => (await loadSecret("anthropicKey")) != null,
+    /** Stores the user's own API key encrypted on this device (never synced). Empty = remove. */
+    saveKey: async (key: string): Promise<void> => {
+      if (key.trim() && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key.trim())) throw new Error("Das sieht nicht nach einem Claude-API-Schlüssel aus (sk-ant-…).");
+      await saveSecret("anthropicKey", key);
+    },
+    test: aiPing,
   },
 
   // ---------------------------------------------------------------- alarm

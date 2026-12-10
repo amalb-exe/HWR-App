@@ -21,6 +21,9 @@ export const SYNC_KEYS = [
   "moodle_only_current",
   "notify_enabled",
   "theme",
+  "ai_mode",
+  "ai_model",
+  "ai_auto",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 
