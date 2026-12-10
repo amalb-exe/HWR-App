@@ -25,6 +25,9 @@ export const SYNC_KEYS = [
   "ai_model",
   "ai_auto",
   "mail_triage",
+  "docs_mode",
+  "doc_org",
+  "doc_topics_ai",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 

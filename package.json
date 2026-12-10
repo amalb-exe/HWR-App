@@ -37,6 +37,7 @@
     "jszip": "^3.10.1",
     "lucide-react": "^0.468.0",
     "node-html-parser": "^6.1.13",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "workbox-precaching": "^7.3.0",

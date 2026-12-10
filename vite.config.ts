@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
         ],
       },
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        globPatterns: ["**/*.{js,mjs,css,html,svg,png,woff2}"],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       devOptions: { enabled: false },
@@ -49,6 +49,8 @@ export default defineConfig(({ mode }) => {
       disable: isTauri || isMobile,
     }),
   ],
+  // pdf.js worker (src/lib/pdfWorker.ts) is an ES module worker.
+  worker: { format: "es" as const },
   clearScreen: false,
   server: {
     port: 1420,

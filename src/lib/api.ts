@@ -51,6 +51,9 @@ const EDITABLE = new Set([
   "ai_model",
   "ai_auto",
   "mail_triage",
+  "docs_mode",
+  "doc_org",
+  "doc_topics_ai",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
