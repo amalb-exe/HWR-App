@@ -25,8 +25,23 @@ UniManager/
 ├─ src-tauri/              Windows shell (Rust: HTTP + cookie jar, Credential Manager, IMAP, files, webcal feed)
 ├─ android/  ios/          Capacitor projects (generated, customised: permissions, icons, version)
 ├─ capacitor.config.ts
-└─ .github/workflows/mobile.yml   CI: Android .apk + iOS .ipa
+├─ shared/videoSearch.js    keyless YouTube/Studyflix search parsing (server, Windows app and mobile apps)
+└─ .github/workflows/builds.yml   CI: tests + Windows .exe + Android .apk + iOS .ipa (release on tag v*)
 ```
+
+## Your own credentials (BYOK)
+
+Nothing is built in – every user enters their own data, and the app keeps it locally so it never has to be entered again:
+
+| What | Where | Stored |
+| --- | --- | --- |
+| HWR login | first launch | Windows Credential Manager (desktop), otherwise AES-GCM with a non-extractable key in IndexedDB |
+| Timetable (.ics link or file) | first launch / *Einstellungen › Stundenplan* | local settings (synced to your devices if device sync is on) |
+| Moodle calendar URL | first launch / *Einstellungen › Moodle-Kalender* | local settings |
+| Claude API key (optional) | first launch / *Einstellungen › KI* | AES-GCM, this device only |
+| Moodle token (optional) | first launch / *Einstellungen › Konto* | AES-GCM, this device only |
+
+The repository contains no tokens, keys or personal data; `.env` and `proxy/data/` are git-ignored.
 
 ## Build-Anleitung
 
@@ -42,7 +57,7 @@ In every new PowerShell: `fnm env --use-on-cd | Out-String | Invoke-Expression`,
 ```powershell
 npm run web            # build + start on http://127.0.0.1:8787
 ```
-Configuration in `.env` (optional): `HOST`, `PORT`, `MOODLE_CALENDAR_URL`. For phones and other devices the server must be reachable over **HTTPS** (reverse proxy such as Caddy/nginx, or a tunnel), and set `HOST=0.0.0.0`. Data lives in `proxy/data/` (sync state per account, calendar feeds).
+Configuration in `.env` (optional, see `.env.example`): `HOST`, `PORT`, `ANTHROPIC_API_KEY`, `AI_DAILY_LIMIT`. For phones and other devices the server must be reachable over **HTTPS** (reverse proxy such as Caddy/nginx, or a tunnel), and set `HOST=0.0.0.0`. Data lives in `proxy/data/` (sync state per account, calendar feeds).
 
 ### Windows (.exe)
 ```powershell
@@ -56,7 +71,7 @@ Locally (needs Android Studio or SDK + JDK 21, `ANDROID_HOME` set):
 npm run cap:sync
 cd android; .\gradlew.bat assembleDebug
 ```
-→ `android\app\build\outputs\apk\debug\app-debug.apk`. Without a local SDK: run the GitHub workflow **Mobile builds** (Actions › Run workflow) and download the artifact `UniManager-android`.
+→ `android\app\build\outputs\apk\debug\app-debug.apk`. Without a local SDK use the GitHub build (below).
 
 ### iOS (.ipa)
 Needs macOS + Xcode – either on a Mac (`npm run cap:sync`, `npx cap open ios`, then Product › Archive) or via the GitHub workflow (`macos-15` runner):
@@ -70,7 +85,14 @@ The AI features use the official Anthropic SDK with **Claude Opus 5.5** (`claude
 - **Via the UniManager server** (recommended): on the server machine run `ant auth login` (Claude Console sign-in) or put `ANTHROPIC_API_KEY=…` into `.env`; restart the server. In the app: *Einstellungen › Geräte* (device sync on) and *Einstellungen › KI › Über Server*. Optional `AI_DAILY_LIMIT` per account (default 300).
 - **Own key on the device:** *Einstellungen › KI › Eigener Schlüssel* – stored AES-GCM-encrypted on that device only.
 
-Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on. Optional for concrete YouTube suggestions: a YouTube Data API v3 key under *Einstellungen › Lernvideos*.
+Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on.
+
+### Builds on GitHub (all platforms)
+Every push to `main` runs `.github/workflows/builds.yml`: tests, then Windows (`UniManager-windows`: portable `unimanager.exe` + setup), Android (`UniManager-android`: debug `.apk`, signed release with keystore secrets) and iOS (`UniManager-ios`: unsigned `.ipa`, signed with certificate secrets). Download them under *Actions › Builds › Artifacts*. A tag publishes them as a release:
+```powershell
+git tag v2.1.0
+git push origin v2.1.0
+```
 
 ### Tests
 ```powershell
@@ -79,13 +101,13 @@ npm test
 
 ## Behaviour
 
-- **First launch:** login → timetable (.ics link or file, optional course filter) → personal Moodle calendar URL (optional) → lecture alarm (optional). Credentials stay on the device (Windows Credential Manager, otherwise AES-GCM with a non-extractable key). The app logs in automatically afterwards and shows the cached timetable immediately (offline too).
+- **First launch:** login → timetable (.ics link or file, optional course filter) → personal Moodle calendar URL (optional) → own Claude API key and Moodle token (optional) → lecture alarm (optional). Credentials stay on the device (Windows Credential Manager, otherwise AES-GCM with a non-extractable key). The app logs in automatically afterwards and shows the cached timetable immediately (offline too).
 - **E-Mail:** *Einstellungen › Synchronisierung › E-Mail-Verbindung testen* checks the Webmail login and inbox, then IMAP, and shows the exact error (e.g. `LGI-0006` = password rejected). Expired OX sessions and invalid secret cookies (`SES-*`, `SVL-*`) trigger one automatic re-login; already downloaded mail bodies are reused.
 - **Wecker:** Android – exact alarm on the "Vorlesungs-Wecker" channel (needs "Alarms & reminders" permission on Android 12+), works with the app closed. iOS – local notifications; for a real Clock alarm create the shortcut "UniManager Wecker" (*Wecker erstellen* with the shortcut input as time) and use *In Apple-Wecker übernehmen*. Everywhere – *Wecker als .ics* exports the first lecture of each day with `VALARM` triggers. Desktop/browser timers ring only while UniManager is open.
 - **Geräte-Sync:** timetable source, course filter, Moodle calendar URL, alarm rules and preferences follow the account (last change per setting wins). *Einstellungen › Geräte* lists all devices with name, OS and last sync; removing a device invalidates its token, and that device signs itself out at its next sync. The server verifies the HWR login once per device and stores neither the password nor mail content.
 - **Postfach:** rules run instantly and offline; with AI, Claude classifies batches of new or changed mails and writes 2–3 bullet points (results cached locally, optionally right after every sync). Moving a mail or setting „immer wichtig/unwichtig“ for a sender always wins and syncs to your other devices.
 - **Dokumente:** *Inhalte analysieren* downloads the course files (kept offline) and extracts titles, headings and page counts locally (pdf.js, Open XML). *Als Ordner übernehmen* turns the automatic topics into editable folders.
-- **Lernplan:** open topics are spread over the study days (focus topics +50 %), shortened with a warning if time is short; the last days before the exam are for revision. Videos: search links always, Studyflix matches via the server, YouTube with an API key, Claude web search restricted to youtube.com/studyflix.de. Export as `.ics`.
+- **Lernplan:** open topics are spread over the study days (focus topics +50 %), shortened with a warning if time is short; the last days before the exam are for revision. Videos without any API key: concrete YouTube and Studyflix videos read from their public search pages (Windows app and mobile apps directly, browser via the UniManager server), search links always, optionally Claude web search restricted to youtube.com/studyflix.de. Export as `.ics`.
 - **Logout** removes the device from the account, deletes credentials, cookies, cache and offline files.
 
 The v1 Rust implementation is archived locally in `backups/` (not part of the repository).
