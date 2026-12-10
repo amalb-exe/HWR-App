@@ -10,6 +10,9 @@ Offline-first study organizer for **Windows** (Tauri), **Android & iOS** (Capaci
 | Dokumente | `core_course_get_contents`, fallback course pages |
 | Wecker | first lecture of the day − lead time → Android exact alarm, iOS local notification / Shortcuts, `.ics` with `VALARM` |
 | Geräte-Sync | `proxy/server.js` `/api/sync/*` – account = HWR login, per-device revocable tokens |
+| Postfach | all fetched mails in „Wichtig“/„Unwichtig“: sender and content rules (lecturers from the timetable, Prüfungsamt, deadlines, newsletters, mass mailings) or Claude; TL;DR per mail; manual and per-sender overrides |
+| Dokumente nach Themen | automatic (Moodle sections → numbered series → keywords; optional content analysis of PDF/PPTX/DOCX; optional Claude topics) or manual folders and tags with drag & drop |
+| Lernplan | per course: exam date, hours per day, study days, focus topics; topics from the documents, manual or by Claude; schedule with revision days; YouTube/Studyflix videos |
 
 ## Directory layout
 
@@ -17,7 +20,8 @@ Offline-first study organizer for **Windows** (Tauri), **Android & iOS** (Capaci
 UniManager/
 ├─ proxy/server.js         UniManager server: HWR relay (web), IMAP, public .ics fetch, multi-device sync, static web app
 ├─ src/core/               Logic: auth, transport (native | capacitor | web), scrapers, ICS import, alarm, deviceSync, sync
-├─ src/components/ views/  UI (mobile-first; WeekGrid, TimetableImport, AlarmSettings, DevicesSettings, …)
+├─ src/lib/                UI-side features: ai (Claude), mailTriage + inbox, docText + docTopics, studyPlan, videos
+├─ src/components/ views/  UI (mobile-first; Inbox, Documents, StudyPlan, WeekGrid, TimetableImport, AiSettings, …)
 ├─ src-tauri/              Windows shell (Rust: HTTP + cookie jar, Credential Manager, IMAP, files, webcal feed)
 ├─ android/  ios/          Capacitor projects (generated, customised: permissions, icons, version)
 ├─ capacitor.config.ts
@@ -61,6 +65,13 @@ Needs macOS + Xcode – either on a Mac (`npm run cap:sync`, `npx cap open ios`,
 
 Set the repository variable `UNIMANAGER_SERVER=https://…` so the mobile apps use your server for device sync and IMAP by default.
 
+### KI (Claude) einrichten (optional)
+The AI features use the official Anthropic SDK with **Claude Opus 5.5** (`claude-opus-5-5`, selectable: Sonnet 5.5, Haiku 5.5), structured JSON output and the server-side refusal fallback (`fallbacks: "default"`). Without AI, the built-in rules keep working.
+- **Via the UniManager server** (recommended): on the server machine run `ant auth login` (Claude Console sign-in) or put `ANTHROPIC_API_KEY=…` into `.env`; restart the server. In the app: *Einstellungen › Geräte* (device sync on) and *Einstellungen › KI › Über Server*. Optional `AI_DAILY_LIMIT` per account (default 300).
+- **Own key on the device:** *Einstellungen › KI › Eigener Schlüssel* – stored AES-GCM-encrypted on that device only.
+
+Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on. Optional for concrete YouTube suggestions: a YouTube Data API v3 key under *Einstellungen › Lernvideos*.
+
 ### Tests
 ```powershell
 npm test
@@ -72,6 +83,9 @@ npm test
 - **E-Mail:** *Einstellungen › Synchronisierung › E-Mail-Verbindung testen* checks the Webmail login and inbox, then IMAP, and shows the exact error (e.g. `LGI-0006` = password rejected). Expired OX sessions and invalid secret cookies (`SES-*`, `SVL-*`) trigger one automatic re-login; already downloaded mail bodies are reused.
 - **Wecker:** Android – exact alarm on the "Vorlesungs-Wecker" channel (needs "Alarms & reminders" permission on Android 12+), works with the app closed. iOS – local notifications; for a real Clock alarm create the shortcut "UniManager Wecker" (*Wecker erstellen* with the shortcut input as time) and use *In Apple-Wecker übernehmen*. Everywhere – *Wecker als .ics* exports the first lecture of each day with `VALARM` triggers. Desktop/browser timers ring only while UniManager is open.
 - **Geräte-Sync:** timetable source, course filter, Moodle calendar URL, alarm rules and preferences follow the account (last change per setting wins). *Einstellungen › Geräte* lists all devices with name, OS and last sync; removing a device invalidates its token, and that device signs itself out at its next sync. The server verifies the HWR login once per device and stores neither the password nor mail content.
+- **Postfach:** rules run instantly and offline; with AI, Claude classifies batches of new or changed mails and writes 2–3 bullet points (results cached locally, optionally right after every sync). Moving a mail or setting „immer wichtig/unwichtig“ for a sender always wins and syncs to your other devices.
+- **Dokumente:** *Inhalte analysieren* downloads the course files (kept offline) and extracts titles, headings and page counts locally (pdf.js, Open XML). *Als Ordner übernehmen* turns the automatic topics into editable folders.
+- **Lernplan:** open topics are spread over the study days (focus topics +50 %), shortened with a warning if time is short; the last days before the exam are for revision. Videos: search links always, Studyflix matches via the server, YouTube with an API key, Claude web search restricted to youtube.com/studyflix.de. Export as `.ics`.
 - **Logout** removes the device from the account, deletes credentials, cookies, cache and offline files.
 
 The v1 Rust implementation is archived locally in `backups/` (not part of the repository).
