@@ -1,0 +1,61 @@
+[package]
+name = "unimanager"
+version = "2.0.0"
+description = "Studienorganizer für die HWR Berlin (FB2)"
+authors = ["UniManager"]
+edition = "2021"
+rust-version = "1.80"
+
+[lib]
+# The `_lib` suffix avoids a name clash with the binary on Windows (cargo#8519).
+# staticlib → iOS, rlib → desktop binary + tests. (No cdylib: Android is not a target,
+# and a cdylib exceeds the PE export-ordinal limit with the GNU toolchain.)
+name = "unimanager_lib"
+crate-type = ["staticlib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-os = "2"
+tauri-plugin-log = "2"
+log = "0.4"
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
+
+# HTTP: rustls everywhere (no OpenSSL needed on Windows or iOS), persistent cookie jar.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies", "json", "gzip", "brotli", "deflate", "http2", "charset"] }
+reqwest_cookie_store = "0.8"
+cookie_store = "0.21"
+
+scraper = "0.20"
+regex = "1"
+url = "2"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+
+
+# Windows Credential Manager / iOS Keychain
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+
+# IMAP fallback (mail.stud.hwr-berlin.de:993)
+imap = "2.4"
+native-tls = "0.2"
+mailparse = "0.15"
+
+thiserror = "2"
+sha2 = "0.10"
+hex = "0.4"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

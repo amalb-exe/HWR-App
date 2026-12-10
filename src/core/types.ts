@@ -1,0 +1,141 @@
+export interface Credentials {
+  username: string;
+  password: string;
+}
+
+export interface AuthStatus {
+  loggedIn: boolean;
+  username: string | null;
+  mailOk: boolean | null;
+}
+
+export type OverrideKind = "cancelled" | "moved" | "room" | "online";
+export type MailSource = "ox" | "imap" | "moodle";
+
+export interface Lecture {
+  uid: string;
+  title: string;
+  lecturer: string;
+  room: string;
+  startTs: number;
+  endTs: number;
+  /** Online marker from the timetable itself. */
+  online: boolean;
+  /** Cancellation marker from the timetable itself. */
+  cancelled: boolean;
+  info: string;
+  meetingUrl: string | null;
+}
+
+export interface LectureOverride {
+  id: string;
+  lectureUid: string;
+  kind: OverrideKind;
+  newRoom: string | null;
+  meetingUrl: string | null;
+  mailId: string;
+  snippet: string;
+  receivedTs: number;
+}
+
+export interface OverrideInfo {
+  kind: OverrideKind;
+  label: string;
+  mailId: string;
+  subject: string;
+  sender: string;
+  source: MailSource;
+  receivedTs: number;
+  snippet: string;
+  newRoom: string | null;
+}
+
+export interface LectureView extends Lecture {
+  effectiveRoom: string;
+  effectiveOnline: boolean;
+  effectiveCancelled: boolean;
+  moved: boolean;
+  meetingLink: string | null;
+  overrideInfo: OverrideInfo | null;
+}
+
+export interface MailItem {
+  id: string;
+  source: MailSource;
+  sender: string;
+  senderAddr: string;
+  subject: string;
+  receivedTs: number;
+  body: string;
+  url: string | null;
+  courseName: string | null;
+}
+
+export interface Course {
+  id: number;
+  fullname: string;
+  shortname: string;
+  url: string;
+}
+
+export interface Task {
+  id: string;
+  courseId: number;
+  courseName: string;
+  kind: string;
+  name: string;
+  dueTs: number | null;
+  url: string;
+  submitted: boolean;
+  description: string;
+}
+
+export interface FileItem {
+  id: string;
+  courseId: number;
+  courseName: string;
+  section: string;
+  moduleName: string;
+  filename: string;
+  mimetype: string;
+  size: number;
+  url: string;
+  timeModified: number;
+  /** Set when the file is cached offline (IndexedDB). */
+  cachedTs: number | null;
+  /** "ws" = web-service URL (token), "web" = session-cookie URL */
+  access: "ws" | "web";
+}
+
+export interface SyncReport {
+  startedTs: number;
+  finishedTs: number;
+  lectureCount: number;
+  mailCount: number;
+  taskCount: number;
+  fileCount: number;
+  overrideCount: number;
+  timetableSource: string | null;
+  changes: string[];
+  warnings: string[];
+  errors: string[];
+}
+
+export interface SyncProgress {
+  stage: string;
+  message: string;
+}
+
+export interface Exam {
+  id?: number;
+  module: string;
+  ects: number;
+  exam_date: string | null;
+  exam_kind: string;
+  grade: number | null;
+  weight: number;
+  semester: string;
+  notes: string;
+}
+
+export type Settings = Record<string, string>;

@@ -1,0 +1,168 @@
+import { openUrl } from "../lib/open";
+import { AlertTriangle, ChevronRight, FileText, ListChecks, Mail } from "lucide-react";
+import { useMemo, useState } from "react";
+import LectureCard, { overrideTone } from "../components/LectureCard";
+import MailPreview from "../components/MailPreview";
+import QuickJoin from "../components/QuickJoin";
+import type { ViewId } from "../components/Layout";
+import { Badge, Card, EmptyState, SectionTitle } from "../components/ui";
+import { dayKey, fmtDateTime, fmtRelative, fmtShortDate, fmtTime } from "../lib/format";
+import { useNow } from "../lib/platform";
+import { useData } from "../lib/store";
+import { bucketOf, sortByUrgency } from "../lib/tasks";
+import type { OverrideInfo } from "../core/types";
+
+export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
+  const { lectures, tasks, files, report } = useData();
+  const now = useNow();
+  const [mailInfo, setMailInfo] = useState<OverrideInfo | null>(null);
+
+  const today = useMemo(() => lectures.filter((l) => dayKey(l.startTs) === dayKey(now)), [lectures, now]);
+  const urgent = useMemo(
+    () =>
+      tasks
+        .filter((t) => ["overdue", "today", "week"].includes(bucketOf(t, now)))
+        .sort(sortByUrgency)
+        .slice(0, 6),
+    [tasks, now],
+  );
+  const changes = useMemo(
+    () => lectures.filter((l) => l.overrideInfo && l.endTs > now).sort((a, b) => a.startTs - b.startTs).slice(0, 6),
+    [lectures, now],
+  );
+  const recentFiles = useMemo(
+    () => [...files].filter((f) => f.timeModified > 0).sort((a, b) => b.timeModified - a.timeModified).slice(0, 5),
+    [files],
+  );
+
+  return (
+    <div className="animate-fade-up">
+      <QuickJoin lectures={lectures} now={now} onShowMail={setMailInfo} />
+
+      {report && report.errors.length > 0 && (
+        <Card className="mt-4 flex gap-3 p-4 text-sm">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-500" />
+          <div>
+            <div className="font-medium">Letzte Synchronisierung unvollständig</div>
+            <div className="text-slate-500 dark:text-neutral-400">{report.errors.join(" · ")}</div>
+          </div>
+        </Card>
+      )}
+
+      <div className="mt-2 grid gap-x-6 lg:grid-cols-2">
+        <div>
+          <SectionTitle
+            right={
+              <button onClick={() => onNavigate("timetable")} className="flex items-center text-xs font-medium text-blue-600">
+                Woche <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          >
+            Heute
+          </SectionTitle>
+          {today.length === 0 ? (
+            <Card className="p-4 text-sm text-slate-500 dark:text-neutral-400">Heute keine Veranstaltungen. 🎉</Card>
+          ) : (
+            <div className="space-y-2.5">
+              {today.map((l) => (
+                <LectureCard key={l.uid} lecture={l} now={now} onShowMail={setMailInfo} />
+              ))}
+            </div>
+          )}
+
+          {changes.length > 0 && (
+            <>
+              <SectionTitle>Hinweise aus E-Mails & Moodle</SectionTitle>
+              <Card className="divide-y divide-slate-900/5 dark:divide-white/5">
+                {changes.map((l) => (
+                  <button
+                    key={l.uid}
+                    onClick={() => setMailInfo(l.overrideInfo)}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                  >
+                    <Mail className="h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{l.title}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-neutral-400">
+                        {fmtShortDate(l.startTs)} {fmtTime(l.startTs)} · {l.overrideInfo!.sender}
+                      </div>
+                    </div>
+                    <Badge tone={overrideTone(l.overrideInfo!.kind)}>{l.overrideInfo!.label}</Badge>
+                  </button>
+                ))}
+              </Card>
+            </>
+          )}
+        </div>
+
+        <div>
+          <SectionTitle
+            right={
+              <button onClick={() => onNavigate("tasks")} className="flex items-center text-xs font-medium text-blue-600">
+                Alle <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            }
+          >
+            Fristen
+          </SectionTitle>
+          {urgent.length === 0 ? (
+            <Card>
+              <EmptyState icon={<ListChecks className="h-7 w-7" />} title="Keine dringenden Aufgaben" text="Diese Woche ist nichts fällig." />
+            </Card>
+          ) : (
+            <Card className="divide-y divide-slate-900/5 dark:divide-white/5">
+              {urgent.map((t) => {
+                const overdue = t.dueTs != null && t.dueTs < now;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => openUrl(t.url)}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{t.name}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-neutral-400">{t.courseName}</div>
+                    </div>
+                    {t.dueTs != null && (
+                      <span className={overdue ? "text-xs font-semibold text-red-600" : "text-xs text-slate-500 dark:text-neutral-400"}>
+                        {fmtRelative(t.dueTs, now)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </Card>
+          )}
+
+          {recentFiles.length > 0 && (
+            <>
+              <SectionTitle
+                right={
+                  <button onClick={() => onNavigate("documents")} className="flex items-center text-xs font-medium text-blue-600">
+                    Dokumente <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                }
+              >
+                Neue Unterlagen
+              </SectionTitle>
+              <Card className="divide-y divide-slate-900/5 dark:divide-white/5">
+                {recentFiles.map((f) => (
+                  <div key={f.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+                    <FileText className="h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{f.filename}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-neutral-400">{f.courseName}</div>
+                    </div>
+                    <span className="text-xs text-slate-500 dark:text-neutral-400">{fmtDateTime(f.timeModified)}</span>
+                  </div>
+                ))}
+              </Card>
+            </>
+          )}
+        </div>
+      </div>
+
+      <MailPreview info={mailInfo} onClose={() => setMailInfo(null)} />
+    </div>
+  );
+}

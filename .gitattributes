@@ -1,0 +1,10 @@
+# Normalise line endings in the repository; keep shell scripts LF so CI (Linux/macOS) can run them.
+* text=auto
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.jar binary

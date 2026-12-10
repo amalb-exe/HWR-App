@@ -1,0 +1,165 @@
+import {
+  CalendarDays,
+  FolderOpen,
+  GraduationCap,
+  LayoutDashboard,
+  ListChecks,
+  Loader2,
+  RefreshCw,
+  Settings as SettingsIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { fmtRelative } from "../lib/format";
+import { useCompactLayout, useNow } from "../lib/platform";
+import { useData } from "../lib/store";
+import { cx } from "./ui";
+
+export type ViewId = "dashboard" | "timetable" | "tasks" | "documents" | "exams" | "settings";
+
+const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
+  { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
+  { id: "timetable", label: "Stundenplan", icon: CalendarDays },
+  { id: "tasks", label: "Aufgaben", icon: ListChecks },
+  { id: "documents", label: "Dokumente", icon: FolderOpen },
+  { id: "exams", label: "Prüfungen", icon: GraduationCap },
+  { id: "settings", label: "Einstellungen", icon: SettingsIcon },
+];
+
+function SyncButton({ compact }: { compact: boolean }) {
+  const { sync, syncing, progress, settings } = useData();
+  const now = useNow();
+  const last = Number(settings.last_sync ?? 0);
+  return (
+    <button
+      onClick={() => sync()}
+      disabled={syncing}
+      title={progress?.message ?? "Jetzt synchronisieren"}
+      className={cx(
+        "flex items-center gap-2 rounded-xl text-sm text-slate-600 transition hover:bg-slate-900/5 disabled:opacity-80 dark:text-neutral-300 dark:hover:bg-white/10",
+        compact ? "p-2" : "w-full px-3 py-2",
+      )}
+    >
+      {syncing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <RefreshCw className="h-4 w-4 shrink-0" />}
+      {!compact && (
+        <span className="min-w-0 truncate text-left">
+          {syncing
+            ? (progress?.message ?? "Synchronisiere …")
+            : last > 0
+              ? `Aktualisiert ${fmtRelative(last, now)}`
+              : "Noch nicht synchronisiert"}
+        </span>
+      )}
+    </button>
+  );
+}
+
+export default function Layout({
+  view,
+  onNavigate,
+  children,
+}: {
+  view: ViewId;
+  onNavigate: (v: ViewId) => void;
+  children: ReactNode;
+}) {
+  const compact = useCompactLayout();
+  const { toast, syncing, progress } = useData();
+  const current = NAV.find((n) => n.id === view);
+
+  if (compact) {
+    const tabs = NAV.filter((n) => n.id !== "settings");
+    return (
+      <div className="app-bg flex h-full flex-col">
+        <header className="glass-strong pt-safe pl-safe pr-safe sticky top-0 z-30 border-b border-slate-900/5 dark:border-white/5">
+          <div className="flex h-12 items-center justify-between px-4">
+            <h1 className="text-lg font-semibold tracking-tight">{current?.label}</h1>
+            <div className="flex items-center gap-1">
+              <SyncButton compact />
+              <button
+                onClick={() => onNavigate("settings")}
+                className={cx(
+                  "rounded-xl p-2 transition hover:bg-slate-900/5 dark:hover:bg-white/10",
+                  view === "settings" ? "text-blue-600" : "text-slate-600 dark:text-neutral-300",
+                )}
+                aria-label="Einstellungen"
+              >
+                <SettingsIcon className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+          {syncing && progress && (
+            <div className="truncate px-4 pb-2 text-xs text-slate-500 dark:text-neutral-400">{progress.message}</div>
+          )}
+        </header>
+        <main className="scroll-area flex-1 pb-28 pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">{children}</main>
+        <nav className="glass-strong pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-900/5 dark:border-white/5">
+          <div className="mx-auto flex max-w-lg justify-around px-2 pt-1.5">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                onClick={() => onNavigate(id)}
+                className={cx(
+                  "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition",
+                  view === id ? "text-blue-600 dark:text-blue-400" : "text-slate-500 dark:text-neutral-400",
+                )}
+              >
+                <Icon className="h-6 w-6" strokeWidth={view === id ? 2.2 : 1.8} />
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+        {toast && (
+          <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center">
+            <div className="glass-strong animate-fade-up rounded-2xl px-4 py-2.5 text-sm shadow-lg">{toast}</div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-bg flex h-full">
+      <aside className="glass m-3 mr-0 flex w-60 shrink-0 flex-col rounded-3xl p-3">
+        <div className="mb-4 flex items-center gap-2.5 px-2 pt-2">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 text-white shadow">
+            <CalendarDays className="h-5 w-5" />
+          </div>
+          <div>
+            <div className="text-sm font-semibold leading-tight">UniManager</div>
+            <div className="text-xs text-slate-500 dark:text-neutral-400">HWR Berlin · FB2</div>
+          </div>
+        </div>
+        <nav className="flex flex-1 flex-col gap-0.5">
+          {NAV.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => onNavigate(id)}
+              className={cx(
+                "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
+                view === id
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "text-slate-700 hover:bg-slate-900/5 dark:text-neutral-300 dark:hover:bg-white/10",
+              )}
+            >
+              <Icon className="h-[18px] w-[18px]" />
+              {label}
+            </button>
+          ))}
+        </nav>
+        <SyncButton compact={false} />
+      </aside>
+      <main className="scroll-area flex-1 px-6 py-6 lg:px-10">
+        <div className="mx-auto max-w-5xl">
+          <h1 className="mb-5 text-2xl font-semibold tracking-tight">{current?.label}</h1>
+          {children}
+        </div>
+      </main>
+      {toast && (
+        <div className="pointer-events-none fixed bottom-6 right-6 z-50">
+          <div className="glass-strong animate-fade-up max-w-md rounded-2xl px-4 py-3 text-sm shadow-lg">{toast}</div>
+        </div>
+      )}
+    </div>
+  );
+}

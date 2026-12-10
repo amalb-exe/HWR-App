@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+  background: #f2f3f7;
+  color: #0f172a;
+}
+html.dark body {
+  background: #0b0b0d;
+  color: #f4f4f5;
+}
+
+.selectable,
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Soft gradient wash behind the glass panels */
+.app-bg {
+  background:
+    radial-gradient(1200px 600px at -10% -10%, rgba(99, 102, 241, 0.16), transparent 60%),
+    radial-gradient(900px 500px at 110% 0%, rgba(14, 165, 233, 0.14), transparent 60%),
+    radial-gradient(800px 600px at 50% 120%, rgba(168, 85, 247, 0.1), transparent 60%);
+}
+html.dark .app-bg {
+  background:
+    radial-gradient(1200px 600px at -10% -10%, rgba(99, 102, 241, 0.2), transparent 60%),
+    radial-gradient(900px 500px at 110% 0%, rgba(14, 165, 233, 0.12), transparent 60%),
+    radial-gradient(800px 600px at 50% 120%, rgba(168, 85, 247, 0.12), transparent 60%);
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.66);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  backdrop-filter: saturate(180%) blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 28px rgba(15, 23, 42, 0.06);
+}
+html.dark .glass {
+  background: rgba(28, 28, 32, 0.62);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.glass-strong {
+  background: rgba(255, 255, 255, 0.82);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  backdrop-filter: saturate(180%) blur(28px);
+}
+html.dark .glass-strong {
+  background: rgba(22, 22, 26, 0.82);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+.pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+.scroll-area {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.scroll-area::-webkit-scrollbar {
+  width: 10px;
+}
+.scroll-area::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fade-up {
+  animation: fade-up 0.22s ease-out both;
+}
+
+/* Cancelled lectures in the week grid */
+@utility bg-stripes {
+  background-image: repeating-linear-gradient(135deg, rgb(239 68 68 / 0.12) 0 6px, transparent 6px 12px);
+}

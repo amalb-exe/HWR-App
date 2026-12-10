@@ -1,0 +1,72 @@
+import { openUrl } from "../lib/open";
+import { Clock, Mail, MapPin, Video } from "lucide-react";
+import { fmtDuration, fmtShortDate, fmtTime } from "../lib/format";
+import type { LectureView, OverrideInfo } from "../core/types";
+import { meetingLabel, overrideTone } from "./LectureCard";
+import { Badge, Button } from "./ui";
+
+/** Picks the running lecture, otherwise the next upcoming one that takes place. */
+export function nextLecture(lectures: LectureView[], now: number): LectureView | null {
+  const active = lectures.filter((l) => !l.effectiveCancelled && l.endTs > now);
+  active.sort((a, b) => a.startTs - b.startTs);
+  return active[0] ?? null;
+}
+
+export default function QuickJoin({
+  lectures,
+  now,
+  onShowMail,
+}: {
+  lectures: LectureView[];
+  now: number;
+  onShowMail: (info: OverrideInfo) => void;
+}) {
+  const next = nextLecture(lectures, now);
+  if (!next) {
+    return (
+      <div className="glass rounded-3xl p-5">
+        <div className="text-sm text-slate-500 dark:text-neutral-400">Keine anstehenden Veranstaltungen.</div>
+      </div>
+    );
+  }
+  const running = now >= next.startTs;
+  const o = next.overrideInfo;
+
+  return (
+    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 to-violet-600 p-5 text-white shadow-lg">
+      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+      <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-white/80">
+        <Clock className="h-3.5 w-3.5" />
+        {running ? `Läuft · noch ${fmtDuration(next.endTs - now)}` : `Nächste Veranstaltung · in ${fmtDuration(next.startTs - now)}`}
+      </div>
+      <div className="mt-2 text-xl font-semibold leading-snug">{next.title}</div>
+      <div className="mt-1 text-sm text-white/85">
+        {fmtShortDate(next.startTs)} · {fmtTime(next.startTs)}–{fmtTime(next.endTs)}
+        {next.lecturer && ` · ${next.lecturer}`}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {next.meetingLink ? (
+          <Button className="bg-white text-blue-700 hover:bg-white/90" onClick={() => openUrl(next.meetingLink!)}>
+            <Video className="h-4 w-4" />
+            {meetingLabel(next.meetingLink)}
+          </Button>
+        ) : next.effectiveOnline ? (
+          <span className="rounded-xl bg-white/15 px-3 py-2 text-sm font-medium">Online – Link folgt per Mail/Moodle</span>
+        ) : (
+          <span className="flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-sm font-medium">
+            <MapPin className="h-4 w-4" />
+            {next.effectiveRoom || "Raum unbekannt"}
+          </span>
+        )}
+        {o && (
+          <button onClick={() => onShowMail(o)}>
+            <Badge tone={overrideTone(o.kind)} className="bg-white/90 dark:bg-white/90">
+              <Mail className="h-3 w-3" />
+              {o.label}
+            </Badge>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

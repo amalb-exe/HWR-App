@@ -1,0 +1,186 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DeviceRevokedError } from "../core/deviceSync";
+import { SyncBusyError } from "../core/sync";
+import type { Course, FileItem, LectureView, Settings, SyncProgress, SyncReport, Task } from "../core/types";
+import { api, errorMessage } from "./api";
+import { applyTheme, IS_WEB } from "./platform";
+
+interface DataContextValue {
+  lectures: LectureView[];
+  tasks: Task[];
+  files: FileItem[];
+  courses: Course[];
+  settings: Settings;
+  report: SyncReport | null;
+  syncing: boolean;
+  progress: SyncProgress | null;
+  toast: string | null;
+  showToast: (msg: string) => void;
+  reload: () => Promise<void>;
+  sync: () => Promise<void>;
+  updateSetting: (key: string, value: string) => Promise<void>;
+  replaceFile: (file: FileItem) => void;
+}
+
+const DataContext = createContext<DataContextValue | null>(null);
+
+/** Catch-up sync when the app (re)opens and the last sync is older than this. */
+const STALE_AFTER_S = 15 * 60;
+
+async function registerPeriodicSync(minutes: number): Promise<void> {
+  if (!IS_WEB || !("serviceWorker" in navigator)) return;
+  try {
+    const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
+      periodicSync?: { register(tag: string, opts: { minInterval: number }): Promise<void> };
+    };
+    if (!reg.periodicSync) return;
+    const status = await navigator.permissions.query({ name: "periodic-background-sync" as PermissionName });
+    if (status.state === "granted") await reg.periodicSync.register("unimanager-sync", { minInterval: minutes * 60_000 });
+  } catch {
+    // Periodic Background Sync is optional (Chromium-based installed PWAs only).
+  }
+}
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [lectures, setLectures] = useState<LectureView[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [files, setFiles] = useState<FileItem[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [settings, setSettings] = useState<Settings>({});
+  const [report, setReport] = useState<SyncReport | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [progress, setProgress] = useState<SyncProgress | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const syncingRef = useRef(false);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 4500);
+  }, []);
+
+  const reload = useCallback(async () => {
+    const [l, t, f, c, s, r] = await Promise.all([api.lectures(), api.tasks(), api.files(), api.courses(), api.settings(), api.lastReport()]);
+    setLectures(l);
+    setTasks(t);
+    setFiles(f);
+    setCourses(c);
+    setSettings(s);
+    setReport(r);
+    applyTheme(s.theme);
+  }, []);
+
+  const sync = useCallback(async () => {
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+    setSyncing(true);
+    try {
+      const r = await api.syncNow({ onProgress: setProgress });
+      setReport(r);
+      if (r.errors.length > 0) showToast(r.errors[0]);
+      else if (r.changes.length > 0) showToast(`${r.changes.length} Änderung(en) übernommen`);
+    } catch (e) {
+      if (e instanceof DeviceRevokedError) {
+        // Removed remotely from another device: sign out here as well.
+        try {
+          sessionStorage.setItem("unimanager-notice", e.message);
+        } catch {
+          /* ignore */
+        }
+        await api.logout().catch(() => undefined);
+        window.location.reload();
+        return;
+      }
+      if (!(e instanceof SyncBusyError)) showToast(errorMessage(e));
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+      setProgress(null);
+      await reload().catch(() => undefined);
+    }
+  }, [reload, showToast]);
+
+  const pushTimer = useRef<number | undefined>(undefined);
+  const updateSetting = useCallback(async (key: string, value: string) => {
+    await api.setSetting(key, value);
+    // Push the change to the user's other devices shortly after (debounced).
+    window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => {
+      api.devices.syncNow().catch(() => undefined);
+    }, 1500);
+    setSettings((prev) => {
+      const next = { ...prev };
+      if (value === "") delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    if (key === "theme") applyTheme(value);
+  }, []);
+
+  const replaceFile = useCallback((file: FileItem) => {
+    setFiles((prev) => prev.map((f) => (f.id === file.id ? file : f)));
+  }, []);
+
+  // Initial load + catch-up sync, resume handling, cross-context refresh, theme.
+  useEffect(() => {
+    const syncIfStale = async () => {
+      const s = await api.settings().catch(() => null);
+      if (Date.now() / 1000 - Number(s?.last_sync ?? 0) > STALE_AFTER_S) await sync();
+      else await reload().catch(() => undefined);
+    };
+    reload()
+      .then(syncIfStale)
+      .catch((e) => showToast(errorMessage(e)));
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncIfStale();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    // Syncs finished in another tab or in the service worker.
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("unimanager") : null;
+    if (channel) {
+      channel.onmessage = (e: MessageEvent<{ type?: string }>) => {
+        if (e.data?.type === "synced" && !syncingRef.current) reload().catch(() => undefined);
+      };
+    }
+
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onScheme = () => setSettings((s) => (applyTheme(s.theme), s));
+    mq.addEventListener("change", onScheme);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      channel?.close();
+      mq.removeEventListener("change", onScheme);
+    };
+  }, [reload, sync, showToast]);
+
+  // (Re)plan the lecture alarm whenever the timetable or the alarm rules change.
+  useEffect(() => {
+    if (lectures.length === 0 && !settings.alarm_rules) return;
+    api.alarm.apply().catch((e) => console.warn("Wecker konnte nicht geplant werden", e));
+  }, [lectures, settings.alarm_rules]);
+
+  // Periodic sync while the app is open (+ background sync registration for installed PWAs).
+  const intervalMin = Math.min(720, Math.max(5, Number(settings.sync_interval_min ?? 30) || 30));
+  useEffect(() => {
+    const id = window.setInterval(() => sync(), intervalMin * 60_000);
+    registerPeriodicSync(intervalMin);
+    return () => window.clearInterval(id);
+  }, [intervalMin, sync]);
+
+  const value = useMemo(
+    () => ({ lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, reload, sync, updateSetting, replaceFile }),
+    [lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, reload, sync, updateSetting, replaceFile],
+  );
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
+}
+
+export function useData(): DataContextValue {
+  const ctx = useContext(DataContext);
+  if (!ctx) throw new Error("useData muss innerhalb von DataProvider verwendet werden");
+  return ctx;
+}

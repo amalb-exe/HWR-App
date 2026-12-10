@@ -1,0 +1,377 @@
+//! Thin native layer for the shared TypeScript core (src/core).
+//!
+//! All app logic (login, scraping, sync, overrides) runs in the webview. Rust only provides
+//! what the browser cannot: HTTP without CORS with a persistent cookie jar, the OS credential
+//! store, IMAP, saving/opening files and the local webcal feed.
+
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{BufReader, BufWriter, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex, OnceLock, RwLock,
+    },
+    time::Duration,
+};
+
+use chrono::{DateTime, Utc};
+use reqwest::{header, Client};
+use reqwest_cookie_store::{CookieStore, CookieStoreMutex};
+use serde::{Deserialize, Serialize};
+use tauri::{
+    ipc::{InvokeBody, Request, Response},
+    AppHandle, Manager, State,
+};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::{
+    credentials,
+    error::{AppError, AppResult},
+    models::MailItem,
+    scrapers::imap_mail,
+};
+
+const USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ",
+    "Chrome/131.0 Safari/537.36 UniManager/",
+    env!("CARGO_PKG_VERSION")
+);
+
+/// Response bodies requested as bytes are parked here until the page fetches them
+/// as a raw ArrayBuffer (avoids JSON-encoding large files).
+const MAX_PARKED_BODIES: usize = 32;
+
+pub struct NativeState {
+    client: Client,
+    jar: Arc<CookieStoreMutex>,
+    cookie_path: PathBuf,
+    bodies: Mutex<HashMap<u64, Vec<u8>>>,
+    next_body: AtomicU64,
+    pub feed_ics: RwLock<Option<String>>,
+    pub feed_port: OnceLock<u16>,
+    data_dir: PathBuf,
+}
+
+fn load_cookie_store(path: &Path) -> CookieStore {
+    match File::open(path) {
+        Ok(file) => cookie_store::serde::json::load_all(BufReader::new(file)).unwrap_or_default(),
+        Err(_) => CookieStore::default(),
+    }
+}
+
+impl NativeState {
+    pub fn new(data_dir: PathBuf) -> AppResult<Self> {
+        let cookie_path = data_dir.join("cookies.json");
+        let jar = Arc::new(CookieStoreMutex::new(load_cookie_store(&cookie_path)));
+        let client = Client::builder()
+            .cookie_provider(jar.clone())
+            .user_agent(USER_AGENT)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 12 {
+                    attempt.error("Zu viele Weiterleitungen")
+                } else if !is_allowed_host(attempt.url().as_str()) {
+                    let host = attempt.url().host_str().unwrap_or("?").to_string();
+                    attempt.error(format!("Weiterleitung zu fremdem Server blockiert: {host}"))
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(120))
+            .build()?;
+        Ok(Self {
+            client,
+            jar,
+            cookie_path,
+            bodies: Mutex::new(HashMap::new()),
+            next_body: AtomicU64::new(1),
+            feed_ics: RwLock::new(None),
+            feed_port: OnceLock::new(),
+            data_dir,
+        })
+    }
+
+    fn persist_cookies(&self) -> AppResult<()> {
+        let store = self.jar.lock().map_err(|_| AppError::Other("Cookie-Speicher ist gesperrt".into()))?;
+        let tmp = self.cookie_path.with_extension("json.tmp");
+        {
+            let mut writer = BufWriter::new(File::create(&tmp)?);
+            // Session cookies are kept too, so a restart does not force a new Moodle login.
+            cookie_store::serde::json::save_incl_expired_and_nonpersistent(&store, &mut writer)
+                .map_err(|e| AppError::Other(format!("Cookies konnten nicht gespeichert werden: {e}")))?;
+            writer.flush()?;
+        }
+        std::fs::rename(&tmp, &self.cookie_path)?;
+        Ok(())
+    }
+}
+
+/// Only https://*.hwr-berlin.de – same rule as the web relay and src/core/transport/types.ts.
+pub fn is_allowed_host(url: &str) -> bool {
+    match url::Url::parse(url) {
+        Ok(u) => {
+            let host = u.host_str().unwrap_or_default().to_ascii_lowercase();
+            u.scheme() == "https" && (host == "hwr-berlin.de" || host.ends_with(".hwr-berlin.de"))
+        }
+        Err(_) => false,
+    }
+}
+
+// ------------------------------------------------------------------ HTTP
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpRequestIn {
+    method: String,
+    url: String,
+    form: Option<Vec<(String, String)>>,
+    json: Option<serde_json::Value>,
+    headers: Option<HashMap<String, String>>,
+    response_type: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HttpResponseOut {
+    status: u16,
+    url: String,
+    headers: HashMap<String, String>,
+    body: Option<String>,
+    body_id: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn http_request(state: State<'_, NativeState>, req: HttpRequestIn) -> AppResult<HttpResponseOut> {
+    if !is_allowed_host(&req.url) {
+        return Err(AppError::Other("Nur HWR-Server sind erlaubt".into()));
+    }
+    let mut builder = if req.method.eq_ignore_ascii_case("POST") {
+        state.client.post(&req.url)
+    } else {
+        state.client.get(&req.url)
+    };
+    builder = builder.header(header::ACCEPT_LANGUAGE, "de-DE,de;q=0.9,en;q=0.5");
+    for (k, v) in req.headers.unwrap_or_default() {
+        let lk = k.to_ascii_lowercase();
+        if !matches!(lk.as_str(), "cookie" | "host" | "content-length") {
+            builder = builder.header(k, v);
+        }
+    }
+    if req.method.eq_ignore_ascii_case("POST") {
+        if let Some(form) = req.form {
+            builder = builder.form(&form);
+        } else if let Some(json) = req.json {
+            builder = builder.json(&json);
+        }
+    }
+
+    let res = builder.send().await?;
+    let status = res.status().as_u16();
+    let url = res.url().to_string();
+    let mut headers = HashMap::new();
+    for (k, v) in res.headers() {
+        if k == header::SET_COOKIE {
+            continue;
+        }
+        if let Ok(v) = v.to_str() {
+            headers
+                .entry(k.as_str().to_ascii_lowercase())
+                .and_modify(|e: &mut String| {
+                    e.push_str(", ");
+                    e.push_str(v);
+                })
+                .or_insert_with(|| v.to_string());
+        }
+    }
+
+    let out = if req.response_type.as_deref() == Some("bytes") {
+        let bytes = res.bytes().await?.to_vec();
+        let id = state.next_body.fetch_add(1, Ordering::SeqCst);
+        let mut bodies = state.bodies.lock().map_err(|_| AppError::Other("Puffer gesperrt".into()))?;
+        if bodies.len() >= MAX_PARKED_BODIES {
+            // Drop the oldest parked bodies the page never picked up.
+            let mut ids: Vec<u64> = bodies.keys().copied().collect();
+            ids.sort_unstable();
+            for old in ids.into_iter().take(bodies.len() + 1 - MAX_PARKED_BODIES) {
+                bodies.remove(&old);
+            }
+        }
+        bodies.insert(id, bytes);
+        HttpResponseOut { status, url, headers, body: None, body_id: Some(id) }
+    } else {
+        HttpResponseOut { status, url, headers, body: Some(res.text().await?), body_id: None }
+    };
+
+    if let Err(e) = state.persist_cookies() {
+        log::warn!("Cookies nicht gespeichert: {e}");
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub fn http_take_body(state: State<'_, NativeState>, id: u64) -> AppResult<Response> {
+    let bytes = state
+        .bodies
+        .lock()
+        .map_err(|_| AppError::Other("Puffer gesperrt".into()))?
+        .remove(&id)
+        .ok_or_else(|| AppError::Other("Antwortdaten nicht mehr vorhanden".into()))?;
+    Ok(Response::new(bytes))
+}
+
+#[tauri::command]
+pub fn http_clear_cookies(state: State<'_, NativeState>) -> AppResult<()> {
+    state.jar.lock().map_err(|_| AppError::Other("Cookie-Speicher ist gesperrt".into()))?.clear();
+    state.persist_cookies()
+}
+
+// ------------------------------------------------------------------ credentials (OS store)
+
+#[tauri::command]
+pub fn secret_get() -> AppResult<Option<String>> {
+    credentials::load_raw()
+}
+
+#[tauri::command]
+pub fn secret_set(value: String) -> AppResult<()> {
+    // Validate the shape so a broken value can never lock the user out.
+    serde_json::from_str::<credentials::Credentials>(&value)?;
+    credentials::store_raw(&value)
+}
+
+#[tauri::command]
+pub fn secret_clear() -> AppResult<()> {
+    credentials::clear()
+}
+
+// ------------------------------------------------------------------ IMAP
+
+#[tauri::command]
+pub async fn imap_recent(since_ts: i64, max: usize) -> AppResult<Vec<MailItem>> {
+    let creds = credentials::load()?.ok_or(AppError::NotLoggedIn)?;
+    let since = DateTime::<Utc>::from_timestamp(since_ts, 0)
+        .unwrap_or_else(Utc::now)
+        .date_naive();
+    imap_mail::fetch_recent(creds, since, max.clamp(1, 200)).await
+}
+
+// ------------------------------------------------------------------ calendar feed
+
+#[tauri::command]
+pub fn set_calendar_feed(state: State<'_, NativeState>, ics: String) -> AppResult<()> {
+    match state.feed_ics.write() {
+        Ok(mut g) => *g = Some(ics),
+        Err(p) => *p.into_inner() = Some(ics),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn calendar_feed_url(state: State<'_, NativeState>) -> Option<String> {
+    state
+        .feed_port
+        .get()
+        .map(|port| format!("webcal://127.0.0.1:{port}{}", crate::ics_feed::FEED_PATH))
+}
+
+// ------------------------------------------------------------------ files
+
+fn header_value(request: &Request<'_>, name: &str) -> Option<String> {
+    let raw = request.headers().get(name)?.to_str().ok()?;
+    let decoded = url::form_urlencoded::parse(format!("v={}", raw.replace('+', "%2B")).as_bytes())
+        .next()
+        .map(|(_, v)| v.into_owned())?;
+    (!decoded.is_empty()).then_some(decoded)
+}
+
+fn raw_body(request: &Request<'_>) -> AppResult<Vec<u8>> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => Ok(bytes.clone()),
+        InvokeBody::Json(_) => Err(AppError::Other("Erwartet Binärdaten".into())),
+    }
+}
+
+fn safe_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control() { '_' } else { c })
+        .collect();
+    let trimmed = cleaned.trim().trim_end_matches('.').to_string();
+    if trimmed.is_empty() { "Datei".into() } else { trimmed.chars().take(180).collect() }
+}
+
+fn unique_path(dir: &Path, name: &str) -> PathBuf {
+    let candidate = dir.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+        _ => (name.to_string(), String::new()),
+    };
+    (2..10_000)
+        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(candidate)
+}
+
+/// Writes bytes to the path chosen in the save dialog (desktop) or into Documents (iOS).
+#[tauri::command]
+pub fn save_bytes(app: AppHandle, request: Request<'_>) -> AppResult<String> {
+    let data = raw_body(&request)?;
+    let filename = safe_filename(&header_value(&request, "x-filename").unwrap_or_else(|| "Datei".into()));
+    let target = match header_value(&request, "x-path") {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let dir = app.path().document_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            unique_path(&dir, &filename)
+        }
+    };
+    std::fs::write(&target, data)?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// Writes the file to the app's cache folder and opens it with the default application.
+#[tauri::command]
+pub fn open_bytes(app: AppHandle, state: State<'_, NativeState>, request: Request<'_>) -> AppResult<()> {
+    let data = raw_body(&request)?;
+    let filename = safe_filename(&header_value(&request, "x-filename").unwrap_or_else(|| "Datei".into()));
+    let dir = state.data_dir.join("open");
+    std::fs::create_dir_all(&dir)?;
+    let target = dir.join(&filename);
+    std::fs::write(&target, data)?;
+    app.opener()
+        .open_path(target.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Other(format!("Datei konnte nicht geöffnet werden: {e}")))
+}
+
+// ------------------------------------------------------------------ public calendars
+
+const MAX_ICS_BYTES: usize = 10 * 1024 * 1024;
+
+/// Anonymous GET of a public .ics feed on any http(s) host (no HWR cookies are sent).
+#[tauri::command]
+pub async fn fetch_public_ics(url: String) -> AppResult<String> {
+    let parsed = url::Url::parse(&url).map_err(|_| AppError::Other("Ungültige Adresse".into()))?;
+    if !matches!(parsed.scheme(), "https" | "http") {
+        return Err(AppError::Other("Nur http(s)-Adressen".into()));
+    }
+    let client = Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
+        .build()?;
+    let res = client.get(parsed).send().await?.error_for_status()?;
+    let bytes = res.bytes().await?;
+    if bytes.len() > MAX_ICS_BYTES {
+        return Err(AppError::Other("Kalenderdatei ist zu groß (> 10 MB)".into()));
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    if !text.contains("BEGIN:VCALENDAR") {
+        return Err(AppError::Other("Die Adresse liefert keinen Kalender (.ics)".into()));
+    }
+    Ok(text)
+}
