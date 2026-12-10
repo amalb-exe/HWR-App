@@ -50,6 +50,7 @@ const EDITABLE = new Set([
   "ai_mode",
   "ai_model",
   "ai_auto",
+  "mail_triage",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
@@ -77,6 +78,8 @@ export const api = {
 
   lectures: (): Promise<LectureView[]> => lectureViews(),
   mail: async (id: string): Promise<MailItem | null> => (await db.mails.get(id)) ?? null,
+  /** All cached mails (Webmail/IMAP and Moodle announcements). */
+  mails: async (): Promise<MailItem[]> => db.mails.toArray(),
   tasks: async (): Promise<Task[]> => db.tasks.toArray(),
   courses: async (): Promise<Course[]> => db.courses.orderBy("id").toArray(),
   files: async (): Promise<FileItem[]> => {

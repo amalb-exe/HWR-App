@@ -3,6 +3,7 @@ import { DeviceRevokedError } from "../core/deviceSync";
 import { SyncBusyError } from "../core/sync";
 import type { Course, FileItem, LectureView, Settings, SyncProgress, SyncReport, Task } from "../core/types";
 import { api, errorMessage } from "./api";
+import { autoTriageEnabled, mailsNeedingAi, pruneMailMeta, runAiTriage } from "./inbox";
 import { applyTheme, IS_WEB } from "./platform";
 
 interface DataContextValue {
@@ -71,6 +72,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     applyTheme(s.theme);
   }, []);
 
+  /** After a sync: let the AI sort and summarise new mails in the background (if switched on). */
+  const autoTriage = useCallback(async () => {
+    try {
+      await pruneMailMeta();
+      if (!(await autoTriageEnabled())) return;
+      const pending = await mailsNeedingAi(40);
+      if (pending.length === 0) return;
+      const n = await runAiTriage(pending, await api.lectures());
+      window.dispatchEvent(new Event("unimanager:mailmeta"));
+      if (n > 0) showToast(`${n} neue E-Mail(s) von der KI eingeordnet`);
+    } catch (e) {
+      console.warn("KI-Einordnung fehlgeschlagen", e);
+      showToast(`KI-Einordnung: ${errorMessage(e)}`);
+    }
+  }, [showToast]);
+
   const sync = useCallback(async () => {
     if (syncingRef.current) return;
     syncingRef.current = true;
@@ -80,6 +97,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setReport(r);
       if (r.errors.length > 0) showToast(r.errors[0]);
       else if (r.changes.length > 0) showToast(`${r.changes.length} Änderung(en) übernommen`);
+      void autoTriage();
     } catch (e) {
       if (e instanceof DeviceRevokedError) {
         // Removed remotely from another device: sign out here as well.
@@ -99,7 +117,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setProgress(null);
       await reload().catch(() => undefined);
     }
-  }, [reload, showToast]);
+  }, [reload, showToast, autoTriage]);
 
   const pushTimer = useRef<number | undefined>(undefined);
   const updateSetting = useCallback(async (key: string, value: string) => {

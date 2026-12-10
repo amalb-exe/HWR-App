@@ -1,0 +1,305 @@
+import { ArrowDownToLine, ExternalLink, Inbox as InboxIcon, Loader2, Megaphone, RefreshCw, Search, Sparkles, Star, UserCheck, UserX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type BadgeTone } from "../components/ui";
+import type { MailMetaRow } from "../core/db";
+import type { MailItem } from "../core/types";
+import { api, errorMessage } from "../lib/api";
+import { fmtDateTime, fmtShortDate, fmtTime } from "../lib/format";
+import { buildInbox, loadMailMeta, mailHashes, parseOverrides, runAiTriage, withTriage, withoutSenderRule, type InboxItem } from "../lib/inbox";
+import { CATEGORY_LABEL, type MailCategory, type Triage } from "../lib/mailTriage";
+import { openUrl } from "../lib/open";
+import { useNow } from "../lib/platform";
+import { useData } from "../lib/store";
+
+const CATEGORY_TONE: Record<MailCategory, BadgeTone> = {
+  pruefung: "red",
+  frist: "amber",
+  dozent: "blue",
+  verwaltung: "purple",
+  kurs: "teal",
+  rundmail: "slate",
+  newsletter: "slate",
+  sonstiges: "slate",
+};
+
+const BY_LABEL = { manuell: "von dir", absender: "Absender-Regel", ki: "KI", regel: "Regel" } as const;
+
+/** Fired when AI results were written in the background (store › auto triage). */
+export const MAIL_META_EVENT = "unimanager:mailmeta";
+
+function initials(name: string): string {
+  const parts = name.replace(/["<>]/g, "").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function when(ts: number, now: number): string {
+  return now - ts < 20 * 3600 ? fmtTime(ts) : fmtShortDate(ts);
+}
+
+function MailRow({
+  item,
+  now,
+  onOpen,
+  onMove,
+}: {
+  item: InboxItem;
+  now: number;
+  onOpen: () => void;
+  onMove: (t: Triage, scope: "mail" | "sender") => void;
+}) {
+  const { mail } = item;
+  const other: Triage = item.important ? "unimportant" : "important";
+  const shortSender = mail.sender.split(/\s+/).slice(0, 2).join(" ") || mail.senderAddr;
+  return (
+    <Card className="p-3.5 sm:p-4">
+      <div className="flex items-start gap-3">
+        <div
+          className={cx(
+            "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+            mail.source === "moodle" ? "bg-purple-500/15 text-purple-700 dark:text-purple-300" : "bg-blue-600/10 text-blue-700 dark:text-blue-300",
+          )}
+        >
+          {mail.source === "moodle" ? <Megaphone className="h-4 w-4" /> : initials(mail.sender || mail.senderAddr)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm font-semibold">{mail.sender || mail.senderAddr}</span>
+            <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-neutral-400">{when(mail.receivedTs, now)}</span>
+          </div>
+          <button onClick={onOpen} className="block w-full text-left">
+            <div className="truncate text-sm font-medium text-slate-800 hover:underline dark:text-neutral-100">{mail.subject || "(ohne Betreff)"}</div>
+          </button>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Badge tone={CATEGORY_TONE[item.category]}>{CATEGORY_LABEL[item.category]}</Badge>
+            <span className="text-xs text-slate-500 dark:text-neutral-400">{item.reason}</span>
+            {item.by === "ki" && (
+              <Badge tone="purple">
+                <Sparkles className="h-3 w-3" /> KI
+              </Badge>
+            )}
+          </div>
+          {item.tldr.length > 0 && (
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-slate-700 dark:text-neutral-300">
+              {item.tldr.map((t, i) => (
+                <li key={i}>{t}</li>
+              ))}
+            </ul>
+          )}
+          <div className="-ml-2 mt-1.5 flex flex-wrap gap-0.5">
+            <Button variant="ghost" className="px-2 py-1.5 text-xs" onClick={() => onMove(other, "mail")}>
+              {item.important ? <ArrowDownToLine className="h-3.5 w-3.5" /> : <Star className="h-3.5 w-3.5" />}
+              {item.important ? "Unwichtig" : "Wichtig"}
+            </Button>
+            {mail.senderAddr && (
+              <Button variant="ghost" className="px-2 py-1.5 text-xs" onClick={() => onMove(other, "sender")} title={mail.senderAddr}>
+                {item.important ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                Immer {item.important ? "unwichtig" : "wichtig"}: {shortSender}
+              </Button>
+            )}
+            <Button variant="ghost" className="px-2 py-1.5 text-xs" onClick={onOpen}>
+              Ganze Mail
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export default function Inbox() {
+  const { lectures, settings, updateSetting, showToast, report, sync, syncing } = useData();
+  const now = useNow();
+  const [mails, setMails] = useState<MailItem[]>([]);
+  const [meta, setMeta] = useState<Map<string, MailMetaRow>>(new Map());
+  const [hashes, setHashes] = useState<Map<string, string>>(new Map());
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Triage>("important");
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null);
+  const overrides = useMemo(() => parseOverrides(settings.mail_triage), [settings.mail_triage]);
+  const aiOn = (settings.ai_mode ?? "off") !== "off";
+
+  const load = useCallback(async () => {
+    const all = await api.mails();
+    const [m, h] = await Promise.all([loadMailMeta(), mailHashes(all)]);
+    setMails(all);
+    setMeta(m);
+    setHashes(h);
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    load().catch((e) => showToast(errorMessage(e)));
+  }, [load, report, showToast]);
+
+  useEffect(() => {
+    const onMeta = () => void load();
+    window.addEventListener(MAIL_META_EVENT, onMeta);
+    return () => window.removeEventListener(MAIL_META_EVENT, onMeta);
+  }, [load]);
+
+  const items = useMemo(() => buildInbox(mails, meta, hashes, overrides, lectures), [mails, meta, hashes, overrides, lectures]);
+  const counts = useMemo(() => ({ important: items.filter((i) => i.important).length, unimportant: items.filter((i) => !i.important).length }), [items]);
+  const pendingAi = useMemo(() => items.filter((i) => i.needsAi), [items]);
+
+  const visible = useMemo(() => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return items.filter((i) => {
+      if (terms.length === 0 && (tab === "important") !== i.important) return false;
+      if (terms.length === 0) return true;
+      const hay = `${i.mail.sender} ${i.mail.senderAddr} ${i.mail.subject} ${i.mail.body} ${i.tldr.join(" ")}`.toLowerCase();
+      return terms.every((t) => hay.includes(t));
+    });
+  }, [items, tab, query]);
+
+  const openItem = items.find((i) => i.mail.id === openId) ?? null;
+
+  async function move(item: InboxItem, triage: Triage, scope: "mail" | "sender") {
+    try {
+      await updateSetting("mail_triage", JSON.stringify(withTriage(overrides, item.mail, triage, scope)));
+      showToast(
+        scope === "sender"
+          ? `Alle Mails von ${item.mail.sender || item.mail.senderAddr} gelten jetzt als ${triage === "important" ? "wichtig" : "unwichtig"}`
+          : `Nach „${triage === "important" ? "Wichtig" : "Unwichtig"}“ verschoben`,
+      );
+    } catch (e) {
+      showToast(errorMessage(e));
+    }
+  }
+
+  async function removeSenderRule(addr: string) {
+    await updateSetting("mail_triage", JSON.stringify(withoutSenderRule(overrides, addr)));
+  }
+
+  async function runAi() {
+    const batch = pendingAi.slice(0, 60).map((i) => i.mail);
+    setAiProgress({ done: 0, total: batch.length });
+    try {
+      const n = await runAiTriage(batch, lectures, (done, total) => setAiProgress({ done, total }));
+      await load();
+      showToast(`${n} E-Mail(s) von der KI eingeordnet und zusammengefasst`);
+    } catch (e) {
+      showToast(errorMessage(e));
+    } finally {
+      setAiProgress(null);
+    }
+  }
+
+  if (loaded && mails.length === 0) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<InboxIcon className="h-8 w-8" />}
+          title="Noch keine E-Mails"
+          text="Nach der Synchronisierung erscheinen hier deine Mails aus dem HWR-Webmail (oder IMAP) und Moodle-Ankündigungen. Prüfe sonst unter Einstellungen › Synchronisierung die E-Mail-Verbindung."
+          action={
+            <Button onClick={() => sync()} disabled={syncing}>
+              <RefreshCw className={cx("h-4 w-4", syncing && "animate-spin")} /> Synchronisieren
+            </Button>
+          }
+        />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="animate-fade-up space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Segmented<Triage>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "important", label: "Wichtig", count: counts.important },
+            { value: "unimportant", label: "Unwichtig", count: counts.unimportant },
+          ]}
+        />
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input className={cx(inputClass, "pl-9")} placeholder="Alle Mails durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      </div>
+
+      {aiOn && (pendingAi.length > 0 || aiProgress) && (
+        <Card className="flex flex-wrap items-center gap-3 p-3">
+          <Sparkles className="h-5 w-5 text-purple-500" />
+          <div className="min-w-0 flex-1 text-sm">
+            {aiProgress ? (
+              <span>
+                KI ordnet ein … {aiProgress.done}/{aiProgress.total}
+              </span>
+            ) : (
+              <span>
+                {pendingAi.length} E-Mail(s) noch nicht von der KI eingeordnet – bis dahin gelten die eingebauten Regeln.
+              </span>
+            )}
+          </div>
+          <Button variant="primary" onClick={runAi} disabled={!!aiProgress}>
+            {aiProgress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {pendingAi.length > 60 ? "60 neueste einordnen" : "Jetzt einordnen"}
+          </Button>
+        </Card>
+      )}
+
+      {query && <div className="px-1 text-xs text-slate-500">{visible.length} Treffer in allen Mails</div>}
+
+      {visible.length === 0 ? (
+        <Card className="p-6 text-center text-sm text-slate-500 dark:text-neutral-400">
+          {query ? "Keine Treffer." : tab === "important" ? "Keine wichtigen Mails – alles erledigt." : "Keine unwichtigen Mails."}
+        </Card>
+      ) : (
+        <div className="space-y-2.5">
+          {visible.map((item) => (
+            <MailRow key={item.mail.id} item={item} now={now} onOpen={() => setOpenId(item.mail.id)} onMove={(t, scope) => move(item, t, scope)} />
+          ))}
+        </div>
+      )}
+
+      <Modal open={openItem != null} onClose={() => setOpenId(null)} wide title={<span className="truncate">{openItem?.mail.subject || "Nachricht"}</span>}>
+        {openItem && (
+          <div className="selectable space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-neutral-400">
+              <Badge tone={CATEGORY_TONE[openItem.category]}>{CATEGORY_LABEL[openItem.category]}</Badge>
+              <span className="font-medium text-slate-700 dark:text-neutral-200">{openItem.mail.sender}</span>
+              {openItem.mail.senderAddr && <span>&lt;{openItem.mail.senderAddr}&gt;</span>}
+              <span>· {fmtDateTime(openItem.mail.receivedTs)}</span>
+              {openItem.mail.courseName && <Badge tone="purple">{openItem.mail.courseName}</Badge>}
+            </div>
+            {openItem.tldr.length > 0 && (
+              <div className="rounded-2xl bg-blue-600/[0.06] p-3">
+                <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                  {openItem.by === "ki" ? <Sparkles className="h-3.5 w-3.5" /> : null} Kurz gesagt
+                </div>
+                <ul className="list-disc space-y-0.5 pl-5 text-sm">
+                  {openItem.tldr.map((t, i) => (
+                    <li key={i}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{openItem.mail.body || "(kein Text)"}</div>
+            <div className="text-xs text-slate-500">
+              Eingeordnet als <b>{openItem.important ? "wichtig" : "unwichtig"}</b> ({BY_LABEL[openItem.by]}): {openItem.reason}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => move(openItem, openItem.important ? "unimportant" : "important", "mail")}>
+                {openItem.important ? <ArrowDownToLine className="h-4 w-4" /> : <Star className="h-4 w-4" />}
+                {openItem.important ? "Als unwichtig markieren" : "Als wichtig markieren"}
+              </Button>
+              {openItem.by === "absender" && openItem.mail.senderAddr && (
+                <Button variant="ghost" onClick={() => removeSenderRule(openItem.mail.senderAddr)}>
+                  Absender-Regel entfernen
+                </Button>
+              )}
+              {openItem.mail.url && (
+                <Button variant="ghost" onClick={() => openUrl(openItem.mail.url!)}>
+                  <ExternalLink className="h-4 w-4" /> {openItem.mail.source === "moodle" ? "In Moodle öffnen" : "Im Webmail öffnen"}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}

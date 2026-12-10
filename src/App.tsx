@@ -7,6 +7,7 @@ import Layout, { type ViewId } from "./components/Layout";
 import Onboarding from "./views/Onboarding";
 import Dashboard from "./views/Dashboard";
 import Timetable from "./views/Timetable";
+import Inbox from "./views/Inbox";
 import Tasks from "./views/Tasks";
 import Documents from "./views/Documents";
 import Exams from "./views/Exams";
@@ -62,6 +63,7 @@ export default function App() {
       <Layout view={view} onNavigate={setView}>
         {view === "dashboard" && <Dashboard onNavigate={setView} />}
         {view === "timetable" && <Timetable onNavigate={setView} />}
+        {view === "inbox" && <Inbox />}
         {view === "tasks" && <Tasks />}
         {view === "documents" && <Documents />}
         {view === "exams" && <Exams />}

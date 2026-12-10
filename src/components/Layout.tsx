@@ -2,28 +2,34 @@ import {
   CalendarDays,
   FolderOpen,
   GraduationCap,
+  Inbox,
   LayoutDashboard,
   ListChecks,
   Loader2,
+  MoreHorizontal,
   RefreshCw,
   Settings as SettingsIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { fmtRelative } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
 import { cx } from "./ui";
 
-export type ViewId = "dashboard" | "timetable" | "tasks" | "documents" | "exams" | "settings";
+export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "exams" | "settings";
 
 const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
   { id: "timetable", label: "Stundenplan", icon: CalendarDays },
+  { id: "inbox", label: "Postfach", icon: Inbox },
   { id: "tasks", label: "Aufgaben", icon: ListChecks },
   { id: "documents", label: "Dokumente", icon: FolderOpen },
   { id: "exams", label: "Prüfungen", icon: GraduationCap },
   { id: "settings", label: "Einstellungen", icon: SettingsIcon },
 ];
+
+/** Bottom tab bar on phones; everything else lives in the "Mehr" sheet. */
+const MOBILE_TABS: ViewId[] = ["timetable", "inbox", "documents", "tasks"];
 
 function SyncButton({ compact }: { compact: boolean }) {
   const { sync, syncing, progress, settings } = useData();
@@ -64,10 +70,13 @@ export default function Layout({
 }) {
   const compact = useCompactLayout();
   const { toast, syncing, progress } = useData();
+  const [moreOpen, setMoreOpen] = useState(false);
   const current = NAV.find((n) => n.id === view);
 
   if (compact) {
-    const tabs = NAV.filter((n) => n.id !== "settings");
+    const tabs = NAV.filter((n) => MOBILE_TABS.includes(n.id));
+    const more = NAV.filter((n) => !MOBILE_TABS.includes(n.id));
+    const moreActive = more.some((n) => n.id === view);
     return (
       <div className="app-bg flex h-full flex-col">
         <header className="glass-strong pt-safe pl-safe pr-safe sticky top-0 z-30 border-b border-slate-900/5 dark:border-white/5">
@@ -107,8 +116,41 @@ export default function Layout({
                 <span className="truncate">{label}</span>
               </button>
             ))}
+            <button
+              onClick={() => setMoreOpen(true)}
+              className={cx(
+                "flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-medium transition",
+                moreActive ? "text-blue-600 dark:text-blue-400" : "text-slate-500 dark:text-neutral-400",
+              )}
+            >
+              <MoreHorizontal className="h-6 w-6" strokeWidth={moreActive ? 2.2 : 1.8} />
+              <span className="truncate">Mehr</span>
+            </button>
           </div>
         </nav>
+        {moreOpen && (
+          <div className="fixed inset-0 z-40 flex items-end bg-black/30 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
+            <div className="glass-strong pb-safe animate-fade-up w-full rounded-t-3xl p-3" onClick={(e) => e.stopPropagation()}>
+              <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-900/15 dark:bg-white/20" />
+              {more.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onNavigate(id);
+                  }}
+                  className={cx(
+                    "flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium transition",
+                    view === id ? "bg-blue-600 text-white" : "hover:bg-slate-900/5 dark:hover:bg-white/10",
+                  )}
+                >
+                  <Icon className="h-5 w-5" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {toast && (
           <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center">
             <div className="glass-strong animate-fade-up rounded-2xl px-4 py-2.5 text-sm shadow-lg">{toast}</div>

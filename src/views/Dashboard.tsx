@@ -1,6 +1,6 @@
 import { openUrl } from "../lib/open";
 import { AlertTriangle, ChevronRight, FileText, ListChecks, Mail } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import LectureCard, { overrideTone } from "../components/LectureCard";
 import MailPreview from "../components/MailPreview";
 import QuickJoin from "../components/QuickJoin";
@@ -10,12 +10,29 @@ import { dayKey, fmtDateTime, fmtRelative, fmtShortDate, fmtTime } from "../lib/
 import { useNow } from "../lib/platform";
 import { useData } from "../lib/store";
 import { bucketOf, sortByUrgency } from "../lib/tasks";
+import { api } from "../lib/api";
+import { buildInbox, loadMailMeta, mailHashes, parseOverrides, type InboxItem } from "../lib/inbox";
 import type { OverrideInfo } from "../core/types";
 
 export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
-  const { lectures, tasks, files, report } = useData();
+  const { lectures, tasks, files, report, settings } = useData();
   const now = useNow();
   const [mailInfo, setMailInfo] = useState<OverrideInfo | null>(null);
+  const [importantMails, setImportantMails] = useState<InboxItem[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const mails = await api.mails();
+      const [meta, hashes] = await Promise.all([loadMailMeta(), mailHashes(mails)]);
+      const items = buildInbox(mails, meta, hashes, parseOverrides(settings.mail_triage), lectures);
+      const recent = items.filter((i) => i.important && i.mail.receivedTs > Date.now() / 1000 - 7 * 86_400).slice(0, 4);
+      if (!cancelled) setImportantMails(recent);
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [report, settings.mail_triage, lectures]);
 
   const today = useMemo(() => lectures.filter((l) => dayKey(l.startTs) === dayKey(now)), [lectures, now]);
   const urgent = useMemo(
@@ -96,6 +113,38 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => v
         </div>
 
         <div>
+          {importantMails.length > 0 && (
+            <>
+              <SectionTitle
+                right={
+                  <button onClick={() => onNavigate("inbox")} className="flex items-center text-xs font-medium text-blue-600">
+                    Postfach <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                }
+              >
+                Wichtige E-Mails
+              </SectionTitle>
+              <Card className="divide-y divide-slate-900/5 dark:divide-white/5">
+                {importantMails.map((i) => (
+                  <button
+                    key={i.mail.id}
+                    onClick={() => onNavigate("inbox")}
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left text-sm hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                  >
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium">{i.mail.subject || "(ohne Betreff)"}</div>
+                      <div className="truncate text-xs text-slate-500 dark:text-neutral-400">
+                        {i.mail.sender} · {i.tldr[0] ?? i.reason}
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs text-slate-500 dark:text-neutral-400">{fmtShortDate(i.mail.receivedTs)}</span>
+                  </button>
+                ))}
+              </Card>
+            </>
+          )}
+
           <SectionTitle
             right={
               <button onClick={() => onNavigate("tasks")} className="flex items-center text-xs font-medium text-blue-600">

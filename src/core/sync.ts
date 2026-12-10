@@ -17,8 +17,8 @@ import { transport } from "./transport";
 import type { Lecture, LectureView, MailItem, SyncProgress, SyncReport, Task } from "./types";
 import { berlinDateKey, fmtBerlin, nowTs } from "./util";
 
-export const MAIL_WINDOW_DAYS = 21;
-export const MAIL_LIMIT = 80;
+export const MAIL_WINDOW_DAYS = 30;
+export const MAIL_LIMIT = 120;
 const LOCK_NAME = "unimanager-sync";
 
 export class SyncBusyError extends Error {
