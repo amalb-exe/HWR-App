@@ -619,7 +619,7 @@ export default function StudyPlanView() {
             {d.sessions.map((s, i) => (
               <div key={i} className="flex items-baseline gap-2 text-sm">
                 <span className="w-14 shrink-0 text-xs tabular-nums text-slate-500">{fmtHours(s.hours)}</span>
-                <span className={cx("min-w-0 truncate", s.kind === "wiederholung" && "text-purple-700 dark:text-purple-300", s.kind === "puffer" && "text-slate-400")}>{s.title}</span>
+                <span title={s.title} className={cx("min-w-0 truncate", s.kind === "wiederholung" && "text-purple-700 dark:text-purple-300", s.kind === "puffer" && "text-slate-400")}>{s.title}</span>
               </div>
             ))}
           </div>
@@ -650,7 +650,7 @@ export default function StudyPlanView() {
       </div>
 
       <Card className="p-4">
-        <div className="flex flex-wrap items-start gap-3">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-start sm:gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{p.title}</h2>
@@ -670,10 +670,16 @@ export default function StudyPlanView() {
               <span>
                 Fortschritt: <b>{p.topics.length ? Math.round((doneCount / p.topics.length) * 100) : 0} %</b>
               </span>
+              {r.finishDate && (
+                <span>
+                  Stoff durch am <b>{fmtDay(r.finishDate)}</b>
+                  {r.freeDays > 0 && ` · danach ${r.freeDays} freie Lerntag${r.freeDays === 1 ? "" : "e"} als Reserve`}
+                </span>
+              )}
             </div>
             {p.note && <div className="mt-2 text-xs text-slate-500 dark:text-neutral-400">{p.note}</div>}
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex justify-end gap-1">
             <Button variant="ghost" onClick={() => setDraft(draftFrom(p))} title="Bearbeiten">
               <Pencil className="h-4 w-4" />
             </Button>

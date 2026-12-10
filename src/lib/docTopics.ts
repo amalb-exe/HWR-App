@@ -124,11 +124,27 @@ export function autoTopics(files: FileItem[], texts: Map<string, DocTextRow> = n
   return keywordTopics(files, texts, sortIds);
 }
 
+/** "Elastizitäten - Vorlesung 3" → "Elastizitäten"; null when nothing topical is left. */
+export function cleanDocTitle(title: string): string | null {
+  const t = title
+    .replace(/\b(vorlesung(en)?|vl|teil|part|kapitel|chapter|lecture|übungs?blatt|uebungs?blatt|übung(en)?|uebung(en)?|folien|slides|skript|handout|lösung(en)?|loesung(en)?|musterlösung|einheit|sitzung|woche|termin)\b\s*\d*[a-z]?\b/gi, " ")
+    .replace(/\b(ws|ss|wise|sose)\s*\d{2,4}(\/\d{2,4})?\b/gi, " ")
+    .replace(/\b(19|20)\d{2}\b/g, " ")
+    .replace(/^[\s\d.:·–|-]+|[\s.:·–|-]+$/g, "")
+    .replace(/\s*[-–|:]\s*$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  return t.length >= 3 && /[A-Za-zÄÖÜäöü]{3}/.test(t) ? t : null;
+}
+
 function seriesTitle(n: number, ids: string[], files: Map<string, FileItem>, texts: Map<string, DocTextRow>): string {
   // Prefer the analysed title of the main (largest) document of this part.
   const docs = ids.map((id) => ({ f: files.get(id)!, t: texts.get(id) })).sort((a, b) => (b.t?.pages ?? 0) - (a.t?.pages ?? 0) || b.f.size - a.f.size);
-  const analysed = docs.find((d) => d.t && !d.t.error && d.t.title && d.t.title.length <= 80 && !/^\W*\d+\W*$/.test(d.t.title));
-  if (analysed?.t?.title) return `${n} · ${analysed.t.title}`;
+  for (const d of docs) {
+    if (!d.t || d.t.error) continue;
+    const title = [d.t.title, ...d.t.headings.slice(0, 1)].map((x) => cleanDocTitle(x)).find((x): x is string => !!x && x.length <= 80);
+    if (title) return `${n} · ${title}`;
+  }
   // Otherwise the most frequent meaningful word of the file names.
   // stem → how often it occurs, and how often each spelling occurs
   const counts = new Map<string, { n: number; forms: Map<string, number> }>();

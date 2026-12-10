@@ -62,7 +62,12 @@ export interface ScheduleDay {
 }
 
 export interface ScheduleResult {
+  /** Days with sessions (learning and revision), chronological. */
   days: ScheduleDay[];
+  /** Last learning day (null if nothing to learn). */
+  finishDate: string | null;
+  /** Study days between finishing and the revision phase – free buffer. */
+  freeDays: number;
   neededHours: number;
   availableHours: number;
   /** < 1 when the topics had to be shortened to fit. */
@@ -258,6 +263,8 @@ export function schedule(plan: StudyPlan, today: string): ScheduleResult {
   if (allDays.length === 0) {
     return {
       days: [],
+      finishDate: null,
+      freeDays: 0,
       neededHours,
       availableHours: 0,
       scale: 0,
@@ -272,6 +279,7 @@ export function schedule(plan: StudyPlan, today: string): ScheduleResult {
 
   const queue = open.map((t) => ({ t, remaining: roundQuarter(t.hours * (t.focus ? FOCUS_FACTOR : 1) * scale) })).filter((q) => q.remaining > 0);
   const days: ScheduleDay[] = [];
+  let freeDays = 0;
   for (const date of learnDays) {
     const sessions: StudySession[] = [];
     let cap = plan.hoursPerDay;
@@ -287,8 +295,17 @@ export function schedule(plan: StudyPlan, today: string): ScheduleResult {
       q.remaining = roundQuarter(q.remaining - chunk);
       if (q.remaining < MIN_CHUNK) queue.shift();
     }
-    if (sessions.length === 0) sessions.push({ topicId: null, title: "Puffer: Vertiefen, Altklausuren rechnen", hours: plan.hoursPerDay, kind: "puffer" });
-    days.push({ date, sessions });
+    if (sessions.length === 0) freeDays++;
+    else days.push({ date, sessions });
+  }
+  const finishDate = days.length ? days[days.length - 1].date : null;
+  // One visible buffer day after the material is done (if there is room), the rest stays free.
+  if (freeDays > 0 && finishDate) {
+    const buffer = learnDays.find((d) => d > finishDate);
+    if (buffer) {
+      days.push({ date: buffer, sessions: [{ topicId: null, title: "Puffer: Vertiefen, Altklausuren rechnen", hours: plan.hoursPerDay, kind: "puffer" }] });
+      freeDays--;
+    }
   }
 
   // Revision: focus topics first, then the largest ones, up to three per day.
@@ -309,7 +326,7 @@ export function schedule(plan: StudyPlan, today: string): ScheduleResult {
   if (scale < 1) {
     warning = `Zu wenig Zeit: ${fmtHours(neededHours)} geplant, aber nur ${fmtHours(availableHours)} verfügbar. Die Themen wurden auf ${Math.round(scale * 100)} % gekürzt – mehr Stunden pro Tag, mehr Lerntage oder einen früheren Start wählen.`;
   }
-  return { days, neededHours, availableHours, scale, warning };
+  return { days, finishDate, freeDays, neededHours, availableHours, scale, warning };
 }
 
 // ------------------------------------------------------------------ calendar export

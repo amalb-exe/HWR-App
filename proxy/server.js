@@ -691,7 +691,7 @@ function decodeHtmlEntities(s) {
     .replace(/&amp;/g, "&");
 }
 
-async function studyflixSearch(rawQuery) {
+async function studyflixSearch(rawQuery, retried = false) {
   const q = String(rawQuery ?? "").trim().slice(0, 100);
   if (!q) throw httpError(400, "Suchbegriff fehlt");
   const hit = studyflixCache.get(q.toLowerCase());
@@ -715,6 +715,11 @@ async function studyflixSearch(rawQuery) {
       thumbnail: /<img[^>]*src="(https:\/\/assets\.studyflix\.de\/[^"]+)"/.exec(inner)?.[1],
     });
     if (items.length >= 4) break;
+  }
+  // "Elastizitaeten" → second try with umlauts ("Elastizitäten").
+  if (items.length === 0 && !retried && /(ae|oe|ue)/i.test(q)) {
+    const umlauts = q.replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/Ae/g, "Ä").replace(/Oe/g, "Ö").replace(/Ue/g, "Ü");
+    if (umlauts !== q) items.push(...(await studyflixSearch(umlauts, true)));
   }
   studyflixCache.set(q.toLowerCase(), { at: Date.now(), items });
   if (studyflixCache.size > 500) studyflixCache.delete(studyflixCache.keys().next().value);

@@ -495,7 +495,7 @@ export default function Documents() {
 
   return (
     <div className="animate-fade-up">
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
         <Segmented<DocsMode>
           value={mode}
           onChange={(v) => updateSetting("docs_mode", v === "manual" ? "manual" : "")}
@@ -504,7 +504,7 @@ export default function Documents() {
             { value: "manual", label: "Ordner (manuell)" },
           ]}
         />
-        <div className="relative flex-1">
+        <div className="relative min-w-[14rem] flex-1">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input className={cx(inputClass, "pl-9")} placeholder={`${files.length} Dateien durchsuchen`} value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>

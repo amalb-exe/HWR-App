@@ -93,7 +93,8 @@ function MailRow({
             {mail.senderAddr && (
               <Button variant="ghost" className="px-2 py-1.5 text-xs" onClick={() => onMove(other, "sender")} title={mail.senderAddr}>
                 {item.important ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
-                Immer {item.important ? "unwichtig" : "wichtig"}: {shortSender}
+                Immer {item.important ? "unwichtig" : "wichtig"}
+                <span className="hidden sm:inline">: {shortSender}</span>
               </Button>
             )}
             <Button variant="ghost" className="px-2 py-1.5 text-xs" onClick={onOpen}>

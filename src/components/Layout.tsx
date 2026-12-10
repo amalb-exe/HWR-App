@@ -53,7 +53,7 @@ function SyncButton({ compact }: { compact: boolean }) {
           {syncing
             ? (progress?.message ?? "Synchronisiere …")
             : last > 0
-              ? `Aktualisiert ${fmtRelative(last, now)}`
+              ? `Aktualisiert ${fmtRelative(Math.min(last, now), now)}`
               : "Noch nicht synchronisiert"}
         </span>
       )}

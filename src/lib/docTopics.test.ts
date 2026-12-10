@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DocTextRow } from "../core/db";
 import type { FileItem } from "../core/types";
-import { autoTopics, orgFromTopics, seqNumber, stem, topicsFromAi } from "./docTopics";
+import { autoTopics, cleanDocTitle, orgFromTopics, seqNumber, stem, topicsFromAi } from "./docTopics";
 
 let n = 0;
 const file = (filename: string, section = "Allgemeines", extra: Partial<FileItem> = {}): FileItem => ({
@@ -29,6 +29,12 @@ describe("sequence numbers", () => {
     expect(seqNumber("0 Formelsammlung - Mathematik 1.pdf")).toBe(0);
     expect(seqNumber("Klausur 2024.pdf")).toBeNull();
     expect(seqNumber("Handout.pdf")).toBeNull();
+  });
+
+  it("removes lecture numbering from document titles", () => {
+    expect(cleanDocTitle("Elastizitäten - Vorlesung 3")).toBe("Elastizitäten");
+    expect(cleanDocTitle("VL 4: Marktformen WS 2026/27")).toBe("Marktformen");
+    expect(cleanDocTitle("Vorlesung 3")).toBeNull();
   });
 
   it("stems German plurals", () => {

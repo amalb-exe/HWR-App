@@ -41,14 +41,17 @@ describe("scheduler", () => {
   it("fills study days in order and keeps the last days for revision", () => {
     const r = schedule(plan(), "2027-01-20");
     // 10 weekdays from 1.2. to 12.2.; 2 review days → 8 learning days × 2 h = 16 h ≥ 8 h needed
-    expect(r.days).toHaveLength(10);
     expect(r.availableHours).toBe(16);
     expect(r.scale).toBe(1);
     expect(r.days[0]).toEqual({ date: "2027-02-01", sessions: [{ topicId: expect.any(String), title: "A", hours: 2, kind: "lernen" }] });
     expect(r.days[1].sessions[0].title).toBe("A");
     expect(r.days[2].sessions[0].title).toBe("B");
+    expect(r.finishDate).toBe("2027-02-04");
+    // one visible buffer day, the remaining 3 learning days stay free
     expect(r.days[4].sessions[0].kind).toBe("puffer");
-    expect(r.days[8].sessions.every((s) => s.kind === "wiederholung")).toBe(true);
+    expect(r.freeDays).toBe(3);
+    expect(r.days.slice(-2).every((d) => d.sessions.every((s) => s.kind === "wiederholung"))).toBe(true);
+    expect(r.days.slice(-2).map((d) => d.date)).toEqual(["2027-02-11", "2027-02-12"]);
     expect(r.days.every((d) => weekdayOfKey(d.date) < 5)).toBe(true);
     expect(r.days.some((d) => d.date >= "2027-02-15")).toBe(false);
   });
