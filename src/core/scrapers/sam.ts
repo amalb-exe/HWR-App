@@ -56,7 +56,12 @@ export interface SamPage {
   /** Empty-state texts per tab ("Es wurden keine Termine gefunden"). */
   empty: Array<{ group: string | null; text: string }>;
   tables: SamTable[];
-  pagination: { count: number | null; pages: Array<{ label: string; href: string | null; active: boolean }> } | null;
+  pagination: {
+    count: number | null;
+    pages: Array<{ label: string; href: string | null; active: boolean }>;
+    /** "Ergebnisse pro Seite" choices. */
+    sizes: Array<{ label: string; href: string | null }>;
+  } | null;
   filters: { action: string; fields: SamField[] } | null;
   sections: Array<{ title: string; html: string }>;
 }
@@ -107,9 +112,21 @@ function parseTable(table: El, base: string): SamTable | null {
   return { columns, rows };
 }
 
-function parseFilters(main: El, base: string): SamPage["filters"] {
-  const form = selectSafe(main, "form").find((f) => !f.querySelector("#username-input") && f.querySelector("select, input[type=text], input[type=search]"));
-  if (!form) return null;
+/** First GET form with filter fields. Forms are cut out of the source text: on large pages the
+ *  lenient parser drops <form> elements (their fields stay), so they are parsed on their own. */
+function parseFilters(html: string, base: string): SamPage["filters"] {
+  for (const m of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    if (!/\bmethod\s*=\s*["']?get/i.test(m[1])) continue;
+    const form = parseHtml(m[2]);
+    if (form.querySelector("#username-input") || !form.querySelector("select, input[type=text], input[type=search]")) continue;
+    const fields = formFields(form);
+    const action = /\baction\s*=\s*["']([^"']*)["']/i.exec(m[1])?.[1] ?? "";
+    if (fields.length) return { action: (action && abs(action, base)) || base, fields };
+  }
+  return null;
+}
+
+function formFields(form: El): SamField[] {
   const fields: SamField[] = [];
   for (const s of form.querySelectorAll("select[name]")) {
     const options = s.querySelectorAll("option").map((o) => ({ value: attr(o, "value") ?? textOf(o), label: textOf(o), selected: o.hasAttribute("selected") }));
@@ -129,8 +146,15 @@ function parseFilters(main: El, base: string): SamPage["filters"] {
     if (type === "checkbox") fields.push({ name, label: attr(i, "title") ?? name, kind: "checkbox", multiple: false, options: [], value: i.hasAttribute("checked") ? attr(i, "value") ?? "1" : "" });
     else if (type === "text" || type === "search") fields.push({ name, label: attr(i, "placeholder") ?? "Suche", kind: "text", multiple: false, options: [], value: attr(i, "value") ?? "" });
   }
-  return fields.length ? { action: abs(attr(form, "action") || "", base) ?? base, fields } : null;
+  return fields;
 }
+
+const ARROWS: Array<[RegExp, string]> = [
+  [/chevrons-right|angle-double-right|fast-forward/, "»"],
+  [/chevrons-left|angle-double-left|fast-backward/, "«"],
+  [/chevron-right|angle-right/, "›"],
+  [/chevron-left|angle-left/, "‹"],
+];
 
 /** Splits <main> into the sections that follow <a name="…"> anchors (Update, Hinweise, …). */
 function parseSections(main: El): SamPage["sections"] {
@@ -144,15 +168,18 @@ function parseSections(main: El): SamPage["sections"] {
       continue;
     }
     if (current && el.rawTagName?.toLowerCase() === "section" && !el.classList?.contains("news") && !el.classList?.contains("login")) {
-      current.html += (el.querySelector(".container") ?? el).innerHTML;
+      current.html += el.innerHTML.replace(/<picture\b[\s\S]*?<\/picture>|<img\b[^>]*>/gi, "");
     }
   }
-  return out.filter((s) => hasText(s.html));
+  // Sections holding tables, lists, tabs or forms are already shown in structured form.
+  return out.filter((s) => hasText(s.html) && !/<table|list-group|nav-tabs|simo-pagination|<form/i.test(s.html));
 }
 
 export function parseSamPage(html: string, url: string): SamPage {
   const doc = parseHtml(html);
-  const main = doc.querySelector("main") ?? doc.querySelector("body") ?? doc;
+  // <main> is parsed on its own for the same reason as the forms (see parseFilters).
+  const mainHtml = /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(html)?.[1];
+  const main = mainHtml != null ? parseHtml(mainHtml) : (doc.querySelector("body") ?? doc);
   const loginRequired = !!doc.querySelector("#username-input") && !doc.querySelector('a[href*="logout"]');
 
   const navSeen = new Set<string>();
@@ -200,11 +227,12 @@ export function parseSamPage(html: string, url: string): SamPage {
   const pagination = pagEl
     ? {
         count: Number.parseInt(textOf(pagEl.querySelector(".paginator-count") ?? pagEl), 10) || null,
-        pages: selectSafe(pagEl, "ul li a").map((a) => ({
-          label: textOf(a),
+        pages: selectSafe(pagEl, pagEl.querySelector(".simo-pagination__pages") ? ".simo-pagination__pages li a" : "ul li a").map((a) => ({
+          label: textOf(a) || ARROWS.find(([re]) => re.test(a.innerHTML))?.[1] || "…",
           href: abs(attr(a, "href"), url),
           active: (attr(a, "class") ?? "").includes("active"),
         })),
+        sizes: selectSafe(pagEl, ".simo-pagination__results li a").map((a) => ({ label: textOf(a), href: abs(attr(a, "href"), url) })),
       }
     : null;
 
@@ -215,7 +243,7 @@ export function parseSamPage(html: string, url: string): SamPage {
   }
   const h1 = main.querySelector("h1");
   const title = h1 ? textOf(h1) : collapse(doc.querySelector("title")?.text ?? "S.A.M.");
-  return { url, title, loginRequired, nav, tabs, items, empty, tables, pagination, filters: parseFilters(main, url), sections };
+  return { url, title, loginRequired, nav, tabs, items, empty, tables, pagination, filters: parseFilters(mainHtml ?? html, url), sections };
 }
 
 // ------------------------------------------------------------------ session

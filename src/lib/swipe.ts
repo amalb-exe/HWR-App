@@ -53,7 +53,13 @@ export function useSwipePager(onStep: (dir: 1 | -1) => boolean | void, enabled =
       if (!s.axis) {
         if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
         s.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
-        if (s.axis === "x") (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        if (s.axis === "x") {
+          try {
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          } catch {
+            // pointer already gone – the swipe still works without capture
+          }
+        }
       }
       if (s.axis !== "x") return;
       s.dx = dx;
@@ -66,10 +72,12 @@ export function useSwipePager(onStep: (dir: 1 | -1) => boolean | void, enabled =
     onPointerUp: () => {
       const s = st.current;
       st.current = null;
+      cancelAnimationFrame(frame.current); // a pending finger frame must not undo the snap/slide
       if (s?.axis === "x") settle(s.dx, performance.now() - s.t0);
     },
     onPointerCancel: () => {
       st.current = null;
+      cancelAnimationFrame(frame.current);
       setAnimate(true);
       setX(0);
     },

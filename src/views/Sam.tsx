@@ -238,6 +238,18 @@ function SamPageView({ page, onOpen, onLoad }: { page: SamPage; onOpen: (url: st
               {p.label}
             </button>
           ))}
+          {page.pagination.sizes.length > 0 && (
+            <select className={cx(inputClass, "ml-auto w-auto")} value="" onChange={(e) => e.target.value && onLoad(e.target.value)} aria-label="Ergebnisse pro Seite">
+              <option value="">pro Seite …</option>
+              {page.pagination.sizes.map((z) =>
+                z.href ? (
+                  <option key={z.href} value={z.href}>
+                    {z.label} pro Seite
+                  </option>
+                ) : null,
+              )}
+            </select>
+          )}
         </div>
       )}
       {page.sections.map((s, i) => (
@@ -320,8 +332,8 @@ export default function SamView() {
         <div className="flex flex-wrap items-center gap-2 p-3">
           <Landmark className="h-5 w-5" style={{ color: ACCENT }} />
           <div className="min-w-0 flex-1">
-            <div className="font-semibold">S.A.M. · HWR Berlin</div>
-            <div className="truncate text-xs text-[#5a5d60] dark:text-neutral-400">{page?.title ?? "Studierendenportal (academyFIVE)"}</div>
+            <div className="font-semibold">S.A.M.</div>
+            <div className="truncate text-xs text-[#5a5d60] dark:text-neutral-400">{page?.title ?? "HWR Berlin · Studierendenportal"}</div>
           </div>
           <Button variant="ghost" className="px-2" onClick={() => updateSetting("sam_lang", lang === "de" ? "en" : "")} title="Sprache wechseln">
             <Globe className="h-4 w-4" /> {lang.toUpperCase()}

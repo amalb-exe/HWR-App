@@ -18,7 +18,8 @@ const TABLE = `<html><body><main><h1>Vorlesungsverzeichnis</h1>
 <form id="f" action="" method="get"><input type="text" name="search-text" placeholder="Suche"><select name="term" title="Semester"><option value="1" selected>WiSe</option><option value="2">SoSe</option></select></form>
 <table class="table table-update"><thead><tr><td data-column="offer-number">Angebotsnummer</td><td data-column="series-label">Bezeichnung</td><td data-column="credits">Credits</td></tr></thead>
 <tbody><tr><td data-column="offer-number"><a href="?p_id=40&amp;action=course.courseDetailPage&amp;courseLectureSeriesId=1">WI-M01</a></td><td data-column="series-label">Mathematik I</td><td data-column="credits">5</td></tr></tbody></table>
-<div class="simo-pagination"><div class="simo-pagination__count"><b class="paginator-count">1167</b> Ergebnisse</div><ul class="simo-pagination__pages"><li><a class="btn btn-icon active">1</a></li><li><a href="?page=2&amp;paginationSize=50" class="btn btn-icon">2</a></li></ul></div>
+<div class="simo-pagination"><div class="simo-pagination__count"><b class="paginator-count">1167</b> Ergebnisse</div><ul class="simo-pagination__pages"><li><a class="btn btn-icon active">1</a></li><li><a href="?page=2&amp;paginationSize=50" class="btn btn-icon">2</a></li><li><a href="?page=24&amp;paginationSize=50" class="btn btn-icon"><i class="fa-regular fa-chevrons-right"></i></a></li></ul>
+<div class="simo-pagination__results">Ergebnisse pro Seite: <ul class="dropdown-menu"><li><a href="?page=1&amp;paginationSize=10">10</a></li><li><a href="?page=1&amp;paginationSize=100">100</a></li></ul></div></div>
 </main></body></html>`;
 
 describe("S.A.M. page parser", () => {
@@ -48,7 +49,9 @@ describe("S.A.M. page parser", () => {
     expect(p.pagination?.pages.map((x) => [x.label, x.active, !!x.href])).toEqual([
       ["1", true, false],
       ["2", false, true],
+      ["»", false, true],
     ]);
+    expect(p.pagination?.sizes.map((z) => z.label)).toEqual(["10", "100"]);
     expect(p.filters?.fields.map((f) => [f.name, f.kind, f.value])).toEqual([
       ["term", "select", "1"],
       ["search-text", "text", ""],
