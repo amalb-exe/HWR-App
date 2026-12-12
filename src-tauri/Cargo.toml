@@ -1,8 +1,8 @@
 [package]
-name = "unimanager"
+name = "hwr-app"
 version = "2.1.0"
 description = "Studienorganizer für die HWR Berlin (FB2)"
-authors = ["UniManager"]
+authors = ["philipptiendatnguyen"]
 edition = "2021"
 rust-version = "1.80"
 
@@ -10,7 +10,7 @@ rust-version = "1.80"
 # The `_lib` suffix avoids a name clash with the binary on Windows (cargo#8519).
 # staticlib → iOS, rlib → desktop binary + tests. (No cdylib: Android is not a target,
 # and a cdylib exceeds the PE export-ordinal limit with the GNU toolchain.)
-name = "unimanager_lib"
+name = "hwr_app_lib"
 crate-type = ["staticlib", "rlib"]
 
 [build-dependencies]

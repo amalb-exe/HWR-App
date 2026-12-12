@@ -4,7 +4,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // HWR requests use CapacitorHttp (native, no CORS); cookies live in the native cookie store.
 const config: CapacitorConfig = {
   appId: "app.unimanager.hwr",
-  appName: "UniManager",
+  appName: "HWR App",
   webDir: "dist",
   backgroundColor: "#f2f3f7",
   android: {

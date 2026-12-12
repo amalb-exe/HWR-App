@@ -1,7 +1,7 @@
 // Claude integration for inbox triage, document topics and study plans.
 //
 // Two ways to reach the Claude API (Settings › KI):
-// - "server": through the user's UniManager server (proxy/server.js › /api/ai/messages). The server
+// - "server": through the user's HWR App server (proxy/server.js › /api/ai/messages). The server
 //   holds the credentials (ANTHROPIC_API_KEY or `ant auth login`) and only accepts registered devices.
 // - "key":    directly from this device with the user's own API key (official SDK, browser mode).
 // Requests use structured JSON output; refusals and truncated answers are reported, never guessed.
@@ -137,7 +137,7 @@ async function callViaServer(params: MessageParams): Promise<Message> {
       body: JSON.stringify(params),
     });
   } catch (e) {
-    throw new AiError(`UniManager-Server nicht erreichbar: ${e instanceof Error ? e.message : String(e)}`);
+    throw new AiError(`HWR-App-Server nicht erreichbar: ${e instanceof Error ? e.message : String(e)}`);
   }
   const json = (await res.json().catch(() => ({}))) as Message & { error?: string };
   if (!res.ok) throw new AiError(json.error ?? `KI über den Server fehlgeschlagen (HTTP ${res.status})`);

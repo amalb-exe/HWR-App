@@ -1,9 +1,9 @@
-# Builds UniManager for Windows (installer + portable .exe), macOS (.dmg/.app), Android (.apk, signed
+# Builds HWR-App for Windows (installer + portable .exe), macOS (.dmg/.app), Android (.apk, signed
 # .aab with keystore secrets) and iOS (.ipa) on every push to main. A tag like v2.1.0 additionally
 # publishes the files as a GitHub release – the apps' auto-update reads releases/latest.
 #
 # Optional repository variable:
-#   UNIMANAGER_SERVER   https://… of your UniManager server – default sync/IMAP/video server of the apps.
+#   HWR_APP_SERVER   https://… of your HWR-App server – default sync/IMAP/video server of the apps.
 # Optional secrets for a signed Android release:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Optional secrets for a signed iOS build (otherwise an unsigned .ipa, e.g. for AltStore/Sideloadly):
@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 env:
-  VITE_PROXY_URL: ${{ vars.UNIMANAGER_SERVER }}
+  VITE_PROXY_URL: ${{ vars.HWR_APP_SERVER }}
 
 jobs:
   test:
@@ -55,17 +55,18 @@ jobs:
       - run: npm ci
       - name: Tauri build (portable .exe + NSIS installer)
         run: npx tauri build --bundles nsis
-      - name: Portable .exe
+      - name: Portable .exe and installer (file names without spaces)
         shell: bash
         run: |
           V=$(node -p "require('./package.json').version")
-          cp src-tauri/target/release/unimanager.exe "UniManager_${V}_x64_portable.exe"
+          cp src-tauri/target/release/hwr-app.exe "HWR-App_${V}_x64_portable.exe"
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "HWR-App_${V}_x64-setup.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: UniManager-windows
+          name: HWR-App-windows
           path: |
-            UniManager_*_portable.exe
-            src-tauri/target/release/bundle/nsis/*.exe
+            HWR-App_*_portable.exe
+            HWR-App_*_x64-setup.exe
           if-no-files-found: error
 
   macos:
@@ -93,14 +94,14 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           B=src-tauri/target/universal-apple-darwin/release/bundle
-          cp "$B"/dmg/*.dmg .
-          ditto -c -k --keepParent "$B/macos/UniManager.app" "UniManager_${V}_universal.app.zip"
+          cp "$B"/dmg/*.dmg "HWR-App_${V}_universal.dmg"
+          ditto -c -k --keepParent "$B/macos/HWR App.app" "HWR-App_${V}_universal.app.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: UniManager-macos
+          name: HWR-App-macos
           path: |
-            UniManager*.dmg
-            UniManager*.app.zip
+            HWR-App*.dmg
+            HWR-App*.app.zip
           if-no-files-found: error
 
   android:
@@ -130,7 +131,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           V=$(node -p "require('../package.json').version")
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/UniManager-${V}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/HWR-App-${V}-debug.apk"
       - name: Signed release APK
         if: env.HAS_KEYSTORE == 'true'
         working-directory: android
@@ -145,16 +146,16 @@ jobs:
           "$ANDROID_HOME/build-tools/$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" \
             --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASSWORD \
-            --out "$GITHUB_WORKSPACE/UniManager-$(node -p "require('../package.json').version").apk" "$RUNNER_TEMP/aligned.apk"
+            --out "$GITHUB_WORKSPACE/HWR-App-$(node -p "require('../package.json').version").apk" "$RUNNER_TEMP/aligned.apk"
           ./gradlew bundleRelease --no-daemon
           jarsigner -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
-            -signedjar "$GITHUB_WORKSPACE/UniManager.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+            -signedjar "$GITHUB_WORKSPACE/HWR-App.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
       - uses: actions/upload-artifact@v4
         with:
-          name: UniManager-android
+          name: HWR-App-android
           path: |
-            UniManager*.apk
-            UniManager*.aab
+            HWR-App*.apk
+            HWR-App*.aab
           if-no-files-found: error
 
   ios:
@@ -176,7 +177,7 @@ jobs:
         run: npm run build:mobile
       - name: Capacitor sync (iOS)
         run: npx cap sync ios
-      - name: Unsigned archive → UniManager-unsigned.ipa
+      - name: Unsigned archive → HWR-App-unsigned.ipa
         if: env.HAS_IOS_CERT != 'true'
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
@@ -184,7 +185,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
-          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/UniManager-unsigned.ipa" Payload)
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/HWR-App-unsigned.ipa" Payload)
       - name: Import signing certificate and profile
         if: env.HAS_IOS_CERT == 'true'
         env:
@@ -206,7 +207,7 @@ jobs:
           UUID=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
           cp "$RUNNER_TEMP/profile.mobileprovision" ~/Library/MobileDevice/Provisioning\ Profiles/"$UUID".mobileprovision
           echo "PROFILE_UUID=$UUID" >> "$GITHUB_ENV"
-      - name: Signed archive → UniManager.ipa
+      - name: Signed archive → HWR-App.ipa
         if: env.HAS_IOS_CERT == 'true'
         env:
           TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
@@ -227,11 +228,11 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export"
-          cp "$RUNNER_TEMP"/export/*.ipa "$GITHUB_WORKSPACE/UniManager.ipa"
+          cp "$RUNNER_TEMP"/export/*.ipa "$GITHUB_WORKSPACE/HWR-App.ipa"
       - uses: actions/upload-artifact@v4
         with:
-          name: UniManager-ios
-          path: UniManager*.ipa
+          name: HWR-App-ios
+          path: HWR-App*.ipa
           if-no-files-found: error
 
   release:

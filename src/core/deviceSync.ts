@@ -1,4 +1,4 @@
-// Account-bound multi-device sync (timetable source, alarm rules, settings) via the UniManager server
+// Account-bound multi-device sync (timetable source, alarm rules, settings) via the HWR App server
 // (proxy/server.js, /api/sync/*). A device registers with the HWR login (checked by the server,
 // password not stored there) and then uses its own revocable token.
 
@@ -119,7 +119,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 // ------------------------------------------------------------------ device identity
 
-/** "Chrome · Windows", "iPhone 15 · iOS 18.2", "Pixel 8 · Android 15", "UniManager · Windows" … */
+/** "Chrome · Windows", "iPhone 15 · iOS 18.2", "Pixel 8 · Android 15", "HWR App · Windows" … */
 export async function describeDevice(): Promise<{ name: string; os: string }> {
   if (IS_CAPACITOR) {
     try {
@@ -140,7 +140,7 @@ export async function describeDevice(): Promise<{ name: string; os: string }> {
     } catch {
       /* optional */
     }
-    return { name: host || "UniManager Desktop", os: p === "windows" ? "Windows (App)" : `${p ?? "Desktop"} (App)` };
+    return { name: host || "HWR App Desktop", os: p === "windows" ? "Windows (App)" : `${p ?? "Desktop"} (App)` };
   }
   const ua = (globalThis.navigator?.userAgent ?? "").toString();
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
@@ -156,7 +156,7 @@ export async function register(creds: Credentials, server?: string): Promise<voi
     else await deleteSetting("sync_server");
   }
   const base = await syncServer();
-  if (!base) throw new Error("Bitte die Adresse deines UniManager-Servers angeben.");
+  if (!base) throw new Error("Bitte die Adresse deines HWR-App-Servers angeben.");
   const { name, os } = await describeDevice();
   let res: Response;
   try {

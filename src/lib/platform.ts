@@ -50,4 +50,4 @@ export function applyTheme(theme: string | undefined) {
 }
 
 /** Text for "where did my export go". */
-export const EXPORT_TARGET = IS_MOBILE ? "Dateien › UniManager" : IS_WEB ? "Downloads" : "den gewählten Ordner";
+export const EXPORT_TARGET = IS_MOBILE ? "Dateien › HWR App" : IS_WEB ? "Downloads" : "den gewählten Ordner";

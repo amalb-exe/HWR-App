@@ -27,7 +27,7 @@ const CATEGORY_TONE: Record<MailCategory, BadgeTone> = {
 const BY_LABEL = { manuell: "von dir", absender: "Absender-Regel", ki: "KI", regel: "Regel" } as const;
 
 /** Fired when AI results were written in the background (store › auto triage). */
-export const MAIL_META_EVENT = "unimanager:mailmeta";
+export const MAIL_META_EVENT = "hwr-app:mailmeta";
 
 function initials(name: string): string {
   const parts = name.replace(/["<>]/g, "").trim().split(/\s+/).filter(Boolean);

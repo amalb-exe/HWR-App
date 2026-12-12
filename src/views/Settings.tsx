@@ -340,7 +340,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
         {feedUrl && (
           <Row
             label={IS_WEB ? "Abo-Adresse" : "Kalender-Abo (lokal)"}
-            hint={IS_WEB ? "Aktualisiert sich bei jeder Synchronisierung" : "In Outlook/Thunderbird als Internetkalender hinzufügen – aktualisiert sich, solange UniManager läuft"}
+            hint={IS_WEB ? "Aktualisiert sich bei jeder Synchronisierung" : "In Outlook/Thunderbird als Internetkalender hinzufügen – aktualisiert sich, solange die HWR App läuft"}
           >
             <Button
               className="w-full"
@@ -370,7 +370,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
         />
       </Card>
 
-      <SectionTitle>Über UniManager</SectionTitle>
+      <SectionTitle>Über die HWR App</SectionTitle>
       <Card>
         <Row
           label={`Version ${APP_VERSION}`}
@@ -384,7 +384,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
               try {
                 const u = await checkForUpdate();
                 if (u) window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: u }));
-                showToast(u ? `Version ${u.version} ist verfügbar` : "UniManager ist auf dem neuesten Stand");
+                showToast(u ? `Version ${u.version} ist verfügbar` : "Die HWR App ist auf dem neuesten Stand");
               } catch (e) {
                 showToast(`Update-Prüfung fehlgeschlagen: ${errorMessage(e)}`);
               } finally {

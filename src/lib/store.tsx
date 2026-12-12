@@ -45,7 +45,7 @@ async function registerPeriodicSync(minutes: number): Promise<void> {
     };
     if (!reg.periodicSync) return;
     const status = await navigator.permissions.query({ name: "periodic-background-sync" as PermissionName });
-    if (status.state === "granted") await reg.periodicSync.register("unimanager-sync", { minInterval: minutes * 60_000 });
+    if (status.state === "granted") await reg.periodicSync.register("hwr-app-sync", { minInterval: minutes * 60_000 });
   } catch {
     // Periodic Background Sync is optional (Chromium-based installed PWAs only).
   }
@@ -97,7 +97,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const pending = await mailsNeedingAi(40);
       if (pending.length === 0) return;
       const n = await runAiTriage(pending, await api.lectures());
-      window.dispatchEvent(new Event("unimanager:mailmeta"));
+      window.dispatchEvent(new Event("hwr-app:mailmeta"));
       if (n > 0) showToast(`${n} neue E-Mail(s) von der KI eingeordnet`);
     } catch (e) {
       console.warn("KI-Einordnung fehlgeschlagen", e);
@@ -119,7 +119,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (e instanceof DeviceRevokedError) {
         // Removed remotely from another device: sign out here as well.
         try {
-          sessionStorage.setItem("unimanager-notice", e.message);
+          sessionStorage.setItem("hwr-app-notice", e.message);
         } catch {
           /* ignore */
         }
@@ -174,7 +174,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisible);
 
     // Syncs finished in another tab or in the service worker.
-    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("unimanager") : null;
+    const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("hwr-app") : null;
     if (channel) {
       channel.onmessage = (e: MessageEvent<{ type?: string }>) => {
         if (e.data?.type === "synced" && !syncingRef.current) reload().catch(() => undefined);

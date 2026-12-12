@@ -255,10 +255,10 @@ export const api = {
   // ---------------------------------------------------------------- AI
 
   ai: {
-    /** Whether the UniManager server offers Claude access. */
+    /** Whether the HWR App server offers Claude access. */
     serverStatus: async (): Promise<{ available: boolean; reason?: string }> => {
       const server = await syncServer();
-      if (!server) return { available: false, reason: "Kein UniManager-Server eingerichtet" };
+      if (!server) return { available: false, reason: "Kein HWR-App-Server eingerichtet" };
       try {
         const res = await fetch(`${server}/api/ai/status`);
         return (await res.json()) as { available: boolean; reason?: string };
@@ -301,7 +301,7 @@ export const api = {
     exportIcs: async (): Promise<SaveResult | null> => {
       const rules = parseRules(await getSetting("alarm_rules"));
       const ics = alarmIcs(await lectureViews(), rules, Math.floor(Date.now() / 1000));
-      return saveBlob(new Blob([ics], { type: "text/calendar" }), "UniManager-Wecker.ics", "Kalender");
+      return saveBlob(new Blob([ics], { type: "text/calendar" }), "HWR-App-Wecker.ics", "Kalender");
     },
     shortcutUrl,
   },
@@ -326,7 +326,7 @@ export const api = {
     const label = (await getSetting("timetable_label")) ?? "Stundenplan";
     const origin = (globalThis as unknown as { location?: Location }).location?.origin ?? "";
     const url = !IS_TAURI && !IS_CAPACITOR && /^https?:/.test(origin) ? `${origin}/?kurs=${encodeURIComponent(ics)}&name=${encodeURIComponent(label)}` : ics;
-    return { url, text: `Mein HWR-Stundenplan (${label}) in UniManager: ${url}` };
+    return { url, text: `Mein HWR-Stundenplan (${label}) in der HWR App: ${url}` };
   },
   exams: async (): Promise<Exam[]> => {
     const all = await db.exams.toArray();

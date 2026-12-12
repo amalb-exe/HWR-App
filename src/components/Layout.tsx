@@ -228,7 +228,7 @@ export default function Layout({
             <CalendarDays className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-semibold leading-tight">UniManager</div>
+            <div className="text-sm font-semibold leading-tight">HWR App</div>
             <div className="text-xs text-slate-500 dark:text-neutral-400">HWR Berlin · FB2</div>
           </div>
         </div>

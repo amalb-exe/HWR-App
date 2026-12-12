@@ -89,7 +89,7 @@ const SOURCE_LABEL: Record<TopicSource, { label: string; tone: BadgeTone }> = {
   sonstige: { label: "", tone: "slate" },
 };
 
-const DRAG_TYPE = "text/x-unimanager-file";
+const DRAG_TYPE = "text/x-hwr-app-file";
 
 const TEXT_EXT = /\.(txt|md|csv|json|xml|log|ics|tex|py|java|js|ts|c|cpp|h|sql|html?)$/i;
 

@@ -113,6 +113,6 @@ describe("lecture alarm", () => {
     expect(ics).toContain("BEGIN:VALARM");
     expect(ics).toContain("TRIGGER:-PT120M");
     expect(ics).toContain("SUMMARY:Erste Vorlesung: Vorlesung first");
-    expect(shortcutUrl(mon0800 - 3600)).toBe("shortcuts://run-shortcut?name=UniManager%20Wecker&input=text&text=07%3A00");
+    expect(shortcutUrl(mon0800 - 3600)).toBe("shortcuts://run-shortcut?name=HWR%20App%20Wecker&input=text&text=07%3A00");
   });
 });

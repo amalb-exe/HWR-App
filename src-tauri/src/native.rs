@@ -35,7 +35,7 @@ use crate::{
 
 const USER_AGENT: &str = concat!(
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ",
-    "Chrome/131.0 Safari/537.36 UniManager/",
+    "Chrome/131.0 Safari/537.36 HWR-App/",
     env!("CARGO_PKG_VERSION")
 );
 
@@ -406,7 +406,7 @@ pub async fn video_search_page(site: String, query: String) -> AppResult<String>
 // ------------------------------------------------------------------ app updates
 
 /// Release downloads of this app only; GitHub redirects them to its asset CDN.
-const RELEASE_PREFIX: &str = "https://github.com/philipptiendatnguyen/UniManager/releases/download/";
+const RELEASE_PREFIX: &str = "https://github.com/philipptiendatnguyen/HWR-App/releases/download/";
 const MAX_UPDATE_BYTES: usize = 300 * 1024 * 1024;
 
 /// How this copy runs: "installer" (NSIS leaves uninstall.exe next to the binary), "portable" or "macos".
@@ -427,9 +427,9 @@ pub fn install_kind() -> String {
 #[tauri::command]
 pub async fn install_update(app: AppHandle, state: State<'_, NativeState>, url: String) -> AppResult<()> {
     if !url.starts_with(RELEASE_PREFIX) || url.contains("..") || url.contains('?') {
-        return Err(AppError::Other("Nur Release-Dateien von UniManager sind erlaubt".into()));
+        return Err(AppError::Other("Nur Release-Dateien der HWR App sind erlaubt".into()));
     }
-    let filename = safe_filename(url.rsplit('/').next().unwrap_or("UniManager-Update"));
+    let filename = safe_filename(url.rsplit('/').next().unwrap_or("HWR-App-Update"));
     let client = Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(Duration::from_secs(15))

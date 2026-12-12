@@ -1,5 +1,5 @@
 // Keyless learning-video search for YouTube and Studyflix (no API key).
-// Shared by the UniManager server (proxy/server.js), the Windows app (HTML fetched by Rust) and the
+// Shared by the HWR App server (proxy/server.js), the Windows app (HTML fetched by Rust) and the
 // mobile apps (HTML fetched natively); parsing lives only here. Plain JS so Node runs it unchanged.
 
 /** @typedef {"youtube" | "studyflix"} VideoSite */

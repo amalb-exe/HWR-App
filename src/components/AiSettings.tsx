@@ -5,7 +5,7 @@ import { api, errorMessage } from "../lib/api";
 import { useData } from "../lib/store";
 import { Button, Segmented, cx, inputClass } from "./ui";
 
-/** Settings › KI: how UniManager reaches Claude (off / own server / own API key) and which model it uses. */
+/** Settings › KI: how HWR App reaches Claude (off / own server / own API key) and which model it uses. */
 export default function AiSettings() {
   const { settings, updateSetting, showToast } = useData();
   const mode = (settings.ai_mode ?? "off") as AiMode;
@@ -61,7 +61,7 @@ export default function AiSettings() {
         <Bot className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
         <div className="text-sm text-slate-600 dark:text-neutral-300">
           Claude sortiert dein Postfach, schreibt Kurz-Zusammenfassungen, ordnet Kursunterlagen nach Themen und erstellt Lernpläne. Ohne KI
-          arbeitet UniManager mit eigenen Regeln weiter.
+          arbeitet die HWR App mit eigenen Regeln weiter.
         </div>
       </div>
 
@@ -78,7 +78,7 @@ export default function AiSettings() {
       {mode === "server" && (
         <div className="space-y-1 rounded-2xl bg-slate-900/[0.03] p-3 text-sm dark:bg-white/5">
           <div className="flex items-center gap-2 font-medium">
-            <Server className="h-4 w-4" /> UniManager-Server
+            <Server className="h-4 w-4" /> HWR-App-Server
           </div>
           {serverStatus == null ? (
             <div className="flex items-center gap-2 text-slate-500">

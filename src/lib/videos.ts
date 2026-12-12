@@ -1,7 +1,7 @@
 // Learning videos for study topics – no API keys:
 // - always: search links (YouTube, Studyflix)
 // - concrete YouTube and Studyflix videos from their public search pages (shared/videoSearch.js):
-//   Windows app via Rust, Android/iOS via native HTTP, browser via the UniManager server
+//   Windows app via Rust, Android/iOS via native HTTP, browser via the HWR App server
 // - optional AI: Claude's web search restricted to youtube.com and studyflix.de
 
 import { invoke } from "@tauri-apps/api/core";

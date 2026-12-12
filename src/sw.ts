@@ -38,7 +38,7 @@ async function backgroundSync(): Promise<void> {
 
 self.addEventListener("periodicsync", (event) => {
   const e = event as PeriodicSyncEvent;
-  if (e.tag === "unimanager-sync") e.waitUntil(backgroundSync());
+  if (e.tag === "hwr-app-sync" || e.tag === "unimanager-sync" /* registered by versions ≤ 2.1 */) e.waitUntil(backgroundSync());
 });
 
 self.addEventListener("notificationclick", (event) => {

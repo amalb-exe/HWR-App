@@ -66,7 +66,7 @@ export class UniDb extends Dexie {
   aiCache!: Table<AiCacheRow, string>;
 
   constructor() {
-    super("unimanager");
+    super("unimanager"); // storage name since v1 – renaming would drop all local data
     this.version(1).stores({
       settings: "key",
       lectures: "uid, startTs",

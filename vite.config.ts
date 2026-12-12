@@ -28,8 +28,8 @@ export default defineConfig(({ mode }) => {
       includeAssets: ["icons/icon.svg", "icons/apple-touch-icon.png"],
       manifest: {
         id: "/",
-        name: "UniManager – HWR Berlin (FB2)",
-        short_name: "UniManager",
+        name: "HWR App – Studienorganizer HWR Berlin (FB2)",
+        short_name: "HWR App",
         description: "Stundenplan, Aufgaben, Dokumente und Prüfungen der HWR Berlin – offline-fähig.",
         lang: "de",
         start_url: "/",

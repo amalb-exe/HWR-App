@@ -1,4 +1,4 @@
-// UniManager web relay (no dependencies, Node ≥ 20).
+// HWR App web relay (no dependencies, Node ≥ 20).
 //
 // The browser cannot talk to HWR directly (CORS, cookies). This relay:
 //   POST /api/relay          { sid, method, url, form?, json?, headers?, responseType? }
@@ -43,7 +43,7 @@ loadEnv(path.join(ROOT, ".env"));
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "127.0.0.1";
-const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 UniManager/2.0";
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 HWR-App/2.1";
 
 function isAllowedHost(url) {
   try {
@@ -819,5 +819,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`UniManager-Relay läuft auf http://${HOST}:${PORT}`);
+  console.log(`HWR-App-Relay läuft auf http://${HOST}:${PORT}`);
 });

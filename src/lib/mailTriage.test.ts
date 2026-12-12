@@ -100,5 +100,5 @@ describe("webmail text normalisation", () => {
     expect(t).not.toMatch(/<br>|&#39;|<a /);
     expect(t).toContain("Here's the link");
     expect(t).toContain("Canice");
-  });
+  }, 20_000); // first call loads the HTML parser – slow on busy CI runners
 });

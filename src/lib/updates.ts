@@ -7,7 +7,7 @@ import { CAPACITOR_PLATFORM, IS_CAPACITOR, IS_TAURI } from "../core/platform";
 import { openUrl } from "./open";
 
 export const APP_VERSION: string = __APP_VERSION__;
-export const UPDATE_REPO: string = (import.meta.env.VITE_UPDATE_REPO as string | undefined) || "philipptiendatnguyen/UniManager";
+export const UPDATE_REPO: string = (import.meta.env.VITE_UPDATE_REPO as string | undefined) || "philipptiendatnguyen/HWR-App";
 export const CAN_SELF_UPDATE = IS_TAURI || IS_CAPACITOR;
 
 export type InstallKind = "installer" | "portable" | "macos" | "android" | "ios";

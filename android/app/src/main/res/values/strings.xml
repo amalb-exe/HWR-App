@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">UniManager</string>
-    <string name="title_activity_main">UniManager</string>
+    <string name="app_name">HWR App</string>
+    <string name="title_activity_main">HWR App</string>
     <string name="package_name">app.unimanager.hwr</string>
     <string name="custom_url_scheme">app.unimanager.hwr</string>
 </resources>

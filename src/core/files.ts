@@ -99,7 +99,7 @@ export interface SaveResult {
 /**
  * Saves a blob:
  * - Windows: native "Speichern unter" dialog → written by Rust
- * - iOS app: Documents folder (visible in Dateien › UniManager)
+ * - iOS app: Documents folder (visible in Dateien › HWR App)
  * - Browser: regular download
  * Returns null when the user cancelled the dialog.
  */
@@ -118,7 +118,7 @@ export async function saveBlob(blob: Blob, filename: string, filterName?: string
     const saved = await invoke<string>("save_bytes", data, {
       headers: { "x-filename": encodeURIComponent(name), "x-path": path ? encodeURIComponent(path) : "" },
     });
-    return { path: saved, message: path ? `Gespeichert: ${saved}` : "In „Dateien › UniManager“ gespeichert" };
+    return { path: saved, message: path ? `Gespeichert: ${saved}` : "In „Dateien › HWR App“ gespeichert" };
   }
   if (IS_CAPACITOR) return shareOnDevice(blob, name);
   const url = URL.createObjectURL(blob);

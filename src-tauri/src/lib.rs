@@ -1,4 +1,4 @@
-// UniManager v2 desktop/iOS shell.
+// HWR App v2 desktop/iOS shell.
 // The app logic lives in the shared TypeScript core (src/core); this crate only exposes the
 // native capabilities that core needs (see native.rs). The v1 Rust implementation is archived
 // in backups/unimanager-v1-tauri-only.zip.
@@ -49,5 +49,5 @@ pub fn run() {
             native::install_update,
         ])
         .run(tauri::generate_context!())
-        .expect("UniManager konnte nicht gestartet werden");
+        .expect("HWR App konnte nicht gestartet werden");
 }

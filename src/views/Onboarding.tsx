@@ -12,8 +12,8 @@ export default function Onboarding({ onDone }: { onDone: (a: AuthStatus) => void
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(() => {
     try {
-      const notice = sessionStorage.getItem("unimanager-notice");
-      sessionStorage.removeItem("unimanager-notice");
+      const notice = sessionStorage.getItem("hwr-app-notice");
+      sessionStorage.removeItem("hwr-app-notice");
       return notice;
     } catch {
       return null;
@@ -44,7 +44,7 @@ export default function Onboarding({ onDone }: { onDone: (a: AuthStatus) => void
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white shadow-lg">
             <CalendarDays className="h-7 w-7" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Willkommen bei UniManager</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Willkommen in der HWR App</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
             Stundenplan, Aufgaben, Unterlagen und Hinweise aus deinen E-Mails an einem Ort – für die HWR Berlin (FB2).
           </p>
@@ -84,7 +84,7 @@ export default function Onboarding({ onDone }: { onDone: (a: AuthStatus) => void
           {IS_WEB ? (
             <span>
               Deine Zugangsdaten werden in diesem Browser mit AES-GCM verschlüsselt gespeichert (nicht exportierbarer Schlüssel). Anfragen
-              an Moodle und Webmail laufen über das UniManager-Relay, das nur Sitzungs-Cookies im Arbeitsspeicher hält und keine
+              an Moodle und Webmail laufen über das HWR-App-Relay, das nur Sitzungs-Cookies im Arbeitsspeicher hält und keine
               Kennwörter speichert. Nutze die Web-Version nur auf eigenen Geräten.
             </span>
           ) : (

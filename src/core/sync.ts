@@ -20,7 +20,7 @@ import { berlinDateKey, collapse, fmtBerlin, nowTs } from "./util";
 
 export const MAIL_WINDOW_DAYS = 30;
 export const MAIL_LIMIT = 120;
-const LOCK_NAME = "unimanager-sync";
+const LOCK_NAME = "hwr-app-sync";
 
 export class SyncBusyError extends Error {
   constructor() {
@@ -422,7 +422,7 @@ export function runSync(opts: SyncOptions = {}): Promise<SyncReport> {
 /** Tells other tabs / the page (when run from the service worker) to reload data. */
 function broadcastSynced(): void {
   if (typeof BroadcastChannel === "undefined") return;
-  const ch = new BroadcastChannel("unimanager");
+  const ch = new BroadcastChannel("hwr-app");
   ch.postMessage({ type: "synced" });
   ch.close();
 }

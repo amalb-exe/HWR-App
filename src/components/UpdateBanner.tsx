@@ -13,7 +13,7 @@ const ACTION: Record<UpdateInfo["kind"], string> = {
 };
 
 /** Event the settings page uses to show a manually found update here. */
-export const UPDATE_EVENT = "unimanager:update";
+export const UPDATE_EVENT = "hwr-app:update";
 
 /** Subtle hint "Version x verfügbar"; checks GitHub Releases shortly after start and every 6 h. */
 export default function UpdateBanner() {
@@ -23,7 +23,7 @@ export default function UpdateBanner() {
   const [dismissed, setDismissed] = useState(() => localStorage.getItem("update_dismissed"));
 
   useEffect(() => {
-    if (takeUpdatedFrom()) showToast(`UniManager wurde auf Version ${APP_VERSION} aktualisiert`);
+    if (takeUpdatedFrom()) showToast(`Die HWR App wurde auf Version ${APP_VERSION} aktualisiert`);
     const shown = (e: Event) => {
       setDismissed(null);
       setUpdate((e as CustomEvent<UpdateInfo>).detail);

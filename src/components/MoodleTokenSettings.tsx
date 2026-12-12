@@ -31,7 +31,7 @@ export default function MoodleTokenSettings() {
         <KeyRound className="h-4 w-4" /> Moodle-Token (optional) {has && <span className="text-xs font-normal text-green-700 dark:text-green-400">gespeichert</span>}
       </div>
       <div className="text-xs text-slate-500 dark:text-neutral-400">
-        Ohne Eintrag holt UniManager den Token mit deiner Anmeldung. Eigenen Token findest du in Moodle unter Profil › Einstellungen ›
+        Ohne Eintrag holt die HWR App den Token mit deiner Anmeldung. Eigenen Token findest du in Moodle unter Profil › Einstellungen ›
         Sicherheitsschlüssel („Moodle mobile web service“). Verschlüsselt auf diesem Gerät gespeichert.
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">

@@ -362,7 +362,7 @@ export function generateIcs(views: LectureView[]): string {
   for (const l of [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//UniManager//HWR Berlin FB2//DE",
+    "PRODID:-//HWR App//HWR Berlin FB2//DE",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "X-WR-CALNAME:HWR Stundenplan",

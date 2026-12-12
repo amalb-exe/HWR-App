@@ -486,7 +486,7 @@ export default function StudyPlanView() {
           <EmptyState
             icon={<BookOpenCheck className="h-8 w-8" />}
             title="Noch kein Lernplan"
-            text="Wähle Kurs, Prüfungstermin und Lernzeit – UniManager verteilt die Themen aus deinen Unterlagen (oder per KI) auf die Tage bis zur Prüfung und verlinkt passende Lernvideos."
+            text="Wähle Kurs, Prüfungstermin und Lernzeit – die HWR App verteilt die Themen aus deinen Unterlagen (oder per KI) auf die Tage bis zur Prüfung und verlinkt passende Lernvideos."
             action={
               <Button variant="primary" onClick={() => setDraft(draftFrom(null))}>
                 <Plus className="h-4 w-4" /> Lernplan erstellen

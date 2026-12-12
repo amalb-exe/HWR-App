@@ -336,7 +336,7 @@ const icsEscape = (v: string) => v.replace(/\\/g, "\\\\").replace(/;/g, "\\;").r
 /** All-day events per study day (one line per session), for any calendar app. */
 export function planIcs(plan: StudyPlan, result: ScheduleResult): string {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//UniManager//Lernplan//DE", `X-WR-CALNAME:${icsEscape(`Lernplan ${plan.title}`)}`];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HWR App//Lernplan//DE", `X-WR-CALNAME:${icsEscape(`Lernplan ${plan.title}`)}`];
   for (const day of result.days) {
     const total = day.sessions.reduce((s, x) => s + x.hours, 0);
     lines.push(

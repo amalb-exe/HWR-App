@@ -1851,6 +1851,38 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "hwr-app"
+version = "2.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "cookie_store 0.21.1",
+ "hex",
+ "imap",
+ "keyring",
+ "log",
+ "mailparse",
+ "native-tls",
+ "regex",
+ "reqwest 0.12.28",
+ "reqwest_cookie_store",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-os",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5290,38 +5322,6 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
-
-[[package]]
-name = "unimanager"
-version = "2.1.0"
-dependencies = [
- "chrono",
- "chrono-tz",
- "cookie_store 0.21.1",
- "hex",
- "imap",
- "keyring",
- "log",
- "mailparse",
- "native-tls",
- "regex",
- "reqwest 0.12.28",
- "reqwest_cookie_store",
- "scraper",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-os",
- "thiserror 2.0.21",
- "tokio",
- "url",
-]
 
 [[package]]
 name = "untrusted"

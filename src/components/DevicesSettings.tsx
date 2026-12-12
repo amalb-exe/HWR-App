@@ -118,12 +118,12 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
           zugeordnet; das Kennwort wird nur zur Prüfung verwendet und auf dem Server nicht gespeichert.
         </p>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-neutral-300">UniManager-Server</span>
+          <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-neutral-300">HWR-App-Server</span>
           <input
             className={inputClass}
             inputMode="url"
             autoCapitalize="none"
-            placeholder="https://unimanager.example.de"
+            placeholder="https://hwr-app.example.de"
             value={server}
             onChange={(e) => setServer(e.target.value)}
           />

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
 
+// Keychain/Credential Manager entry since v1 (= app identifier) – keep, or saved logins are lost.
 const SERVICE: &str = "app.unimanager.hwr";
 const ACCOUNT: &str = "hwr-account";
 

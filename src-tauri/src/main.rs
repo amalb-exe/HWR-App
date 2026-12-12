@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    unimanager_lib::run()
+    hwr_app_lib::run()
 }

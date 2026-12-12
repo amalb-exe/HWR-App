@@ -107,7 +107,7 @@ async function scheduleCapacitor(alarms: PlannedAlarm[]): Promise<string> {
   const { LocalNotifications } = await import("@capacitor/local-notifications");
   const perm = await LocalNotifications.checkPermissions();
   if (perm.display !== "granted" && (await LocalNotifications.requestPermissions()).display !== "granted") {
-    throw new Error("Mitteilungen sind für UniManager nicht erlaubt (Systemeinstellungen › Apps › UniManager).");
+    throw new Error("Mitteilungen sind für die HWR App nicht erlaubt (Systemeinstellungen › Apps › HWR App).");
   }
   let note = "";
   if (CAPACITOR_PLATFORM === "android") {
@@ -123,7 +123,7 @@ async function scheduleCapacitor(alarms: PlannedAlarm[]): Promise<string> {
     // Android 12+: exact alarms need the "Wecker & Erinnerungen" permission.
     const exact = await LocalNotifications.checkExactNotificationSetting().catch(() => ({ exact_alarm: "granted" as const }));
     if (exact.exact_alarm !== "granted") {
-      note = " Bitte „Wecker & Erinnerungen“ für UniManager erlauben, damit der Wecker minutengenau klingelt.";
+      note = " Bitte „Wecker & Erinnerungen“ für die HWR App erlauben, damit der Wecker minutengenau klingelt.";
       await LocalNotifications.changeExactNotificationSetting().catch(() => undefined);
     }
   }
@@ -162,7 +162,7 @@ export async function applyAlarms(lectures: LectureView[], rules?: AlarmRules): 
     return alarms.length ? `${alarms.length} Wecker geplant – nächster ${fmtBerlin(alarms[0].at)}.${note}` : "Keine anstehenden Vorlesungen für den Wecker.";
   }
 
-  // Desktop app / browser: timers fire while UniManager is open (setTimeout max ≈ 24.8 days).
+  // Desktop app / browser: timers fire while HWR App is open (setTimeout max ≈ 24.8 days).
   for (const a of alarms) {
     const delay = (a.at - now) * 1000;
     if (delay > 0 && delay < 2_000_000_000) {
@@ -172,7 +172,7 @@ export async function applyAlarms(lectures: LectureView[], rules?: AlarmRules): 
   }
   if (!r.enabled) return "Wecker aus";
   return alarms.length
-    ? `Nächster Wecker ${fmtBerlin(alarms[0].at)} – klingelt, solange UniManager geöffnet ist. Für zuverlässiges Wecken die Wecker-.ics in deinen Kalender importieren.`
+    ? `Nächster Wecker ${fmtBerlin(alarms[0].at)} – klingelt, solange die HWR App geöffnet ist. Für zuverlässiges Wecken die Wecker-.ics in deinen Kalender importieren.`
     : "Keine anstehenden Vorlesungen für den Wecker.";
 }
 
@@ -187,10 +187,10 @@ export function alarmIcs(lectures: LectureView[], rules: AlarmRules, now: number
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//UniManager//Vorlesungs-Wecker//DE",
+    "PRODID:-//HWR App//Vorlesungs-Wecker//DE",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:UniManager Wecker",
+    "X-WR-CALNAME:HWR App Wecker",
   ];
   for (const a of alarms) {
     const l = a.lecture;
@@ -220,7 +220,7 @@ export function alarmIcs(lectures: LectureView[], rules: AlarmRules, now: number
 
 // ------------------------------------------------------------------ iOS Shortcuts
 
-export const SHORTCUT_NAME = "UniManager Wecker";
+export const SHORTCUT_NAME = "HWR App Wecker";
 
 /** Deep link that runs the user's shortcut with the alarm time ("HH:MM") as text input. */
 export function shortcutUrl(at: number): string {

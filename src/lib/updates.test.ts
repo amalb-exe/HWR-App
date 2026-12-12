@@ -10,11 +10,11 @@ describe("update check", () => {
   });
   it("picks the asset for the platform", () => {
     const a = (name: string) => ({ name, browser_download_url: `https://github.com/o/r/releases/download/v2.1.0/${name}` });
-    const assets = [a("UniManager_2.1.0_x64_en-US.msi"), a("UniManager_2.1.0_x64-setup.exe"), a("UniManager_2.1.0_x64_portable.exe"), a("UniManager_2.1.0_universal.dmg"), a("UniManager-2.1.0.apk"), a("UniManager-2.1.0.aab")];
-    expect(pickAsset(assets, "installer")?.name).toBe("UniManager_2.1.0_x64-setup.exe");
-    expect(pickAsset(assets, "portable")?.name).toBe("UniManager_2.1.0_x64_portable.exe");
-    expect(pickAsset(assets, "macos")?.name).toBe("UniManager_2.1.0_universal.dmg");
-    expect(pickAsset(assets, "android")?.name).toBe("UniManager-2.1.0.apk");
+    const assets = [a("HWR-App_2.1.0_x64_en-US.msi"), a("HWR-App_2.1.0_x64-setup.exe"), a("HWR-App_2.1.0_x64_portable.exe"), a("HWR-App_2.1.0_universal.dmg"), a("HWR-App-2.1.0.apk"), a("HWR-App-2.1.0.aab")];
+    expect(pickAsset(assets, "installer")?.name).toBe("HWR-App_2.1.0_x64-setup.exe");
+    expect(pickAsset(assets, "portable")?.name).toBe("HWR-App_2.1.0_x64_portable.exe");
+    expect(pickAsset(assets, "macos")?.name).toBe("HWR-App_2.1.0_universal.dmg");
+    expect(pickAsset(assets, "android")?.name).toBe("HWR-App-2.1.0.apk");
     expect(pickAsset(assets, "ios")).toBeNull();
   });
 });
