@@ -16,6 +16,7 @@ import {
   revokeDevice,
   syncServer,
   syncEndpoint,
+  forgetRegistration,
   syncHealth,
   type DeviceInfo,
 } from "../core/deviceSync";
@@ -247,6 +248,8 @@ export const api = {
     rename: renameThisDevice,
     revoke: revokeDevice,
     syncNow: exchange,
+    /** Disconnects only locally (e.g. old server gone) so another endpoint can be entered. */
+    forgetLocal: forgetRegistration,
     /** Links this device with the account (uses the stored HWR login). */
     enable: async (server: string): Promise<void> => {
       const creds = await loadCredentials();

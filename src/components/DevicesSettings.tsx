@@ -194,6 +194,18 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
           {live.pending && live.state !== "syncing" ? " · Änderungen ausstehend" : ""}
         </span>
         <span className="min-w-0 truncate">· {server}</span>
+        <button
+          className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+          onClick={async () => {
+            if (!window.confirm("Verbindung zu diesem Sync-Endpunkt auf diesem Gerät trennen und einen anderen eintragen? Deine Daten bleiben erhalten.")) return;
+            await api.devices.forgetLocal();
+            setDevices(null);
+            setError(null);
+            setRegistered(false);
+          }}
+        >
+          Endpunkt ändern
+        </button>
       </div>
     </div>
   );
