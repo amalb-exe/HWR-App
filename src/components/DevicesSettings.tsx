@@ -156,7 +156,7 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
                 {d.current && <Badge tone="blue">Dieses Gerät</Badge>}
               </div>
               <div className="text-xs text-slate-500 dark:text-neutral-400" title={`Hinzugefügt ${fmtDateTime(Math.floor(d.createdAt / 1000))}`}>
-                {d.os || "unbekannt"} · {d.lastSync ? `Sync ${fmtRelative(Math.floor(d.lastSync / 1000), now)}` : "noch nie synchronisiert"}
+                {d.os || "unbekannt"} · {d.lastSync ? `Sync ${fmtRelative(Math.min(Math.floor(d.lastSync / 1000), now), now)}` : "noch nie synchronisiert"}
               </div>
             </div>
             <Button variant="ghost" onClick={() => revoke(d)} title="Gerät entfernen" aria-label={`${d.name} entfernen`}>

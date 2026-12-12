@@ -24,7 +24,7 @@ export default function QuickJoin({
   const next = nextLecture(lectures, now);
   if (!next) {
     return (
-      <div className="glass rounded-3xl p-5">
+      <div className="glass rounded-2xl p-4">
         <div className="text-sm text-slate-500 dark:text-neutral-400">Keine anstehenden Veranstaltungen.</div>
       </div>
     );
@@ -33,8 +33,7 @@ export default function QuickJoin({
   const o = next.overrideInfo;
 
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-600 to-violet-600 p-5 text-white shadow-lg">
-      <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+    <div className="min-w-0 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 p-4 text-white shadow-lg">
       <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-white/80">
         <Clock className="h-3.5 w-3.5" />
         {running ? `Läuft · noch ${fmtDuration(next.endTs - now)}` : `Nächste Veranstaltung · in ${fmtDuration(next.startTs - now)}`}

@@ -135,10 +135,35 @@ async function body(folder: string, id: string): Promise<string> {
     (a) => typeof a.content_type === "string" && a.content_type.startsWith("text/") && typeof a.content === "string",
   );
   if (!att) return "";
-  return String(att.content_type).includes("html") ? htmlToText(att.content) : cleanText(att.content);
+  return String(att.content_type).includes("html") ? htmlToText(att.content) : normalizeBody(att.content);
 }
 
 const asString = (v: Json): string | null => (typeof v === "string" ? v : typeof v === "number" ? String(v) : null);
+
+/**
+ * The complete original message for the full view: HTML (already sanitised by Open-Xchange,
+ * sanitised again before rendering) or plain text, without the size limit of the sync.
+ */
+export async function oxFullMessage(mailId: string): Promise<{ html: string | null; text: string | null }> {
+  const m = /^ox:(.+)\/([^/]+)$/.exec(mailId);
+  if (!m) throw new MailError("Keine Webmail-Nachricht");
+  const data = await apiGet("mail", [
+    ["action", "get"],
+    ["folder", m[1]],
+    ["id", m[2]],
+    ["view", "html"],
+    ["unseen", "true"],
+  ]);
+  const parts = ((data?.attachments as Json[]) ?? []).filter((a) => typeof a.content === "string" && typeof a.content_type === "string");
+  const html = parts.find((a) => String(a.content_type).includes("html"));
+  const text = parts.find((a) => String(a.content_type).startsWith("text/plain"));
+  return { html: html ? String(html.content) : null, text: text ? String(text.content) : null };
+}
+
+/** Open-Xchange's text view escapes for HTML display (<br>, <a>, &#39;) – turn that into plain text. */
+export function normalizeBody(text: string): string {
+  return /<(br|p|div|a|span)\b|&#\d+;|&(amp|lt|gt|quot|nbsp|apos);/i.test(text) ? htmlToText(text) : cleanText(text);
+}
 
 /** Runs `fn` over `items` with at most `limit` requests in flight. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -182,7 +207,7 @@ export async function oxRecent(sinceTs: number, max: number): Promise<MailItem[]
   const cached = new Map((await db.mails.where("source").equals("ox").toArray()).map((m) => [m.id, m.body]));
   return mapLimit(heads, 4, async (h): Promise<MailItem> => {
     const key = `ox:${h.folder}/${h.id}`;
-    let text = cached.get(key) ?? "";
+    let text = normalizeBody(cached.get(key) ?? "");
     if (!text) {
       try {
         text = await body(h.folder, h.id);

@@ -23,7 +23,7 @@ import { generateIcs } from "../core/ics";
 import { analyzeIcs, labelFromUrl, normalizeIcsUrl, type IcsAnalysis } from "../core/icsImport";
 import { calendarTasks, normalizeCalendarUrl } from "../core/moodleCalendar";
 import { IS_CAPACITOR, IS_TAURI } from "../core/platform";
-import { oxCheck } from "../core/scrapers/oxMail";
+import { oxCheck, oxFullMessage } from "../core/scrapers/oxMail";
 import { resetOwnToken } from "../core/scrapers/moodle";
 import { fetchIcsText } from "../core/scrapers/timetable";
 import { lastReport, lectureViews, runSync, type SyncOptions } from "../core/sync";
@@ -84,6 +84,19 @@ export const api = {
 
   lectures: (): Promise<LectureView[]> => lectureViews(),
   mail: async (id: string): Promise<MailItem | null> => (await db.mails.get(id)) ?? null,
+  /** Full original message (Webmail); other sources return the stored text. Times out after 20 s. */
+  mailFull: async (mail: MailItem): Promise<{ html: string | null; text: string | null }> => {
+    if (mail.source !== "ox") return { html: null, text: mail.body };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Webmail antwortet nicht – gespeicherter Text wird angezeigt")), 20_000);
+    });
+    try {
+      return await Promise.race([oxFullMessage(mail.id), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
   /** All cached mails (Webmail/IMAP and Moodle announcements). */
   mails: async (): Promise<MailItem[]> => db.mails.toArray(),
   tasks: async (): Promise<Task[]> => db.tasks.toArray(),
@@ -99,9 +112,12 @@ export const api = {
   downloadFile: async (id: string): Promise<FileItem> => (await ensureCached(id)).file,
   removeOffline: removeCached,
   /** Object URL for previews (revoke when done). */
-  fileObjectUrl: async (id: string): Promise<{ file: FileItem; url: string }> => {
+  fileObjectUrl: async (id: string): Promise<{ file: FileItem; url: string; blob: Blob }> => {
     const { file, blob } = await ensureCached(id);
-    return { file, url: URL.createObjectURL(blob) };
+    // Viewers (iOS especially) need the real MIME type; cached blobs may have none.
+    const type = blob.type && blob.type !== "application/octet-stream" ? blob.type : file.mimetype || "application/octet-stream";
+    const typed = blob.type === type ? blob : new Blob([blob], { type });
+    return { file, url: URL.createObjectURL(typed), blob: typed };
   },
   openWithSystem,
   exportFile: async (id: string): Promise<SaveResult | null> => {

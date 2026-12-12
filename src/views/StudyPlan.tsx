@@ -394,14 +394,14 @@ export default function StudyPlanView() {
 
         <div>
           <div className="mb-1.5 text-xs font-medium text-slate-600 dark:text-neutral-300">Lerntage</div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-7 gap-1">
             {WEEKDAYS.map((d, i) => {
               const on = draft.studyDays.includes(i);
               return (
                 <button
                   key={d}
                   onClick={() => setDraft({ ...draft, studyDays: on ? draft.studyDays.filter((x) => x !== i) : [...draft.studyDays, i] })}
-                  className={cx("h-9 w-10 rounded-xl text-sm font-medium", on ? "bg-blue-600 text-white" : "bg-slate-900/5 dark:bg-white/10")}
+                  className={cx("h-9 min-w-0 rounded-xl text-sm font-medium", on ? "bg-blue-600 text-white" : "bg-slate-900/5 dark:bg-white/10")}
                 >
                   {d}
                 </button>

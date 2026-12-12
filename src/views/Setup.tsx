@@ -1,7 +1,7 @@
 import { AlarmClock, ArrowLeft, ArrowRight, CalendarCheck, CheckCircle2, GraduationCap, KeyRound, Loader2 } from "lucide-react";
 import { useState } from "react";
 import TimetableImport from "../components/TimetableImport";
-import { Button, inputClass } from "../components/ui";
+import { Button, cx, inputClass } from "../components/ui";
 import { DEFAULT_RULES, LEAD_PRESETS } from "../core/alarm";
 import { normalizeIcsUrl } from "../core/icsImport";
 import { api, errorMessage, type TimetableSource } from "../lib/api";
@@ -99,11 +99,11 @@ export default function Setup({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <div className="app-bg flex h-full items-center justify-center overflow-y-auto px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <div className="glass animate-fade-up w-full max-w-xl rounded-3xl p-6 sm:p-7">
-        <ol className="mb-6 flex items-center gap-2 text-xs font-medium">
+    <div className="app-bg flex h-full flex-col overflow-y-auto overflow-x-hidden pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="glass animate-fade-up m-auto w-[min(100%-24px,540px)] min-w-0 rounded-2xl p-5 sm:p-7">
+        <ol className="mb-6 flex min-w-0 items-center gap-1.5 text-xs font-medium">
           {STEPS.map((s, i) => (
-            <li key={s} className="flex flex-1 items-center gap-2">
+            <li key={s} className={cx("flex min-w-0 items-center gap-1.5", i < STEPS.length - 1 && "flex-1")}>
               <span
                 className={
                   i <= step
@@ -113,7 +113,8 @@ export default function Setup({ onDone }: { onDone: () => void }) {
               >
                 {i + 1}
               </span>
-              <span className={i === step ? "" : "text-slate-500 dark:text-neutral-400"}>{s}</span>
+              {/* Only the current step is labelled on phones; all labels from sm up. */}
+              <span className={cx("truncate", i === step ? "" : "hidden text-slate-500 sm:inline dark:text-neutral-400")}>{s}</span>
               {i < STEPS.length - 1 && <span className="h-px flex-1 bg-slate-900/10 dark:bg-white/10" />}
             </li>
           ))}

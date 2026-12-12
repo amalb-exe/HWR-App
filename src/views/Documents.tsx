@@ -32,7 +32,8 @@ import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type
 import type { DocTextRow } from "../core/db";
 import type { FileItem } from "../core/types";
 import { api, errorMessage } from "../lib/api";
-import { analyzeFiles, loadDocTexts, needsAnalysis } from "../lib/docText";
+import PdfViewer from "../components/PdfViewer";
+import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis } from "../lib/docText";
 import {
   autoTopics,
   createAiTopics,
@@ -48,7 +49,7 @@ import {
 } from "../lib/docTopics";
 import { fileKind, fmtDate, fmtSize } from "../lib/format";
 import { openUrl } from "../lib/open";
-import { IS_MOBILE, useCompactLayout } from "../lib/platform";
+import { IS_IOS, IS_MOBILE, useCompactLayout } from "../lib/platform";
 import { useData } from "../lib/store";
 
 interface ExportProgress {
@@ -90,48 +91,94 @@ const SOURCE_LABEL: Record<TopicSource, { label: string; tone: BadgeTone }> = {
 
 const DRAG_TYPE = "text/x-unimanager-file";
 
+const TEXT_EXT = /\.(txt|md|csv|json|xml|log|ics|tex|py|java|js|ts|c|cpp|h|sql|html?)$/i;
+
+/** Text content for preview: plain text files directly, Office files via the local text extraction. */
+function useTextPreview(file: FileItem | null, blob: Blob | null) {
+  const [text, setText] = useState<{ title: string | null; headings: string[]; body: string } | null>(null);
+  useEffect(() => {
+    setText(null);
+    if (!file || !blob) return;
+    let cancelled = false;
+    (async () => {
+      if (TEXT_EXT.test(file.filename) || blob.type.startsWith("text/")) {
+        const body = (await blob.text()).slice(0, 200_000);
+        if (!cancelled) setText({ title: null, headings: [], body });
+      } else if (extractKind(file)) {
+        const x = await extractText(file, blob);
+        if (!cancelled) setText({ title: x.title, headings: x.headings, body: x.text.slice(0, 20_000) });
+      }
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [file, blob]);
+  return text;
+}
+
 function FilePreview({
   preview,
   onClose,
   onExport,
   onOpenExternal,
 }: {
-  preview: { file: FileItem; url: string } | null;
+  preview: { file: FileItem; url: string; blob: Blob } | null;
   onClose: () => void;
   onExport: (f: FileItem) => void;
   onOpenExternal: (f: FileItem) => void;
 }) {
+  const compact = useCompactLayout();
+  const kind = preview ? fileKind(preview.file.filename, preview.file.mimetype) : "other";
+  const wantsText = !!preview && kind !== "pdf" && kind !== "image" && kind !== "video";
+  const text = useTextPreview(wantsText ? preview.file : null, wantsText ? preview.blob : null);
   if (!preview) return null;
-  const { file, url: src } = preview;
-  const kind = fileKind(file.filename, file.mimetype);
+  const { file, url: src, blob } = preview;
+  // Inline PDF iframes stay blank on iOS and in Android WebViews → PDF.js canvas renderer there.
+  const pdfViaCanvas = IS_MOBILE || IS_IOS || compact;
   return (
     <Modal open wide onClose={onClose} title={<span className="truncate">{file.filename}</span>}>
-      <div className="flex h-[70vh] flex-col gap-3">
-        {kind === "pdf" ? (
-          <iframe src={src} title={file.filename} className="h-full w-full flex-1 rounded-xl border-0 bg-white" />
-        ) : kind === "image" ? (
-          <div className="flex flex-1 items-center justify-center overflow-auto">
-            <img src={src} alt={file.filename} className="max-h-full max-w-full rounded-xl object-contain" />
-          </div>
-        ) : kind === "video" ? (
-          <video src={src} controls className="h-full w-full flex-1 rounded-xl bg-black" />
-        ) : (
-          <EmptyState
-            icon={<Eye className="h-8 w-8" />}
-            title="Keine integrierte Vorschau für dieses Format"
-            text={IS_MOBILE ? "Exportiere die Datei, um sie in einer anderen App zu öffnen." : "Öffne die Datei mit der passenden Anwendung."}
-          />
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          {!IS_MOBILE && (
-            <Button onClick={() => onOpenExternal(file)}>
-              <FolderOpen className="h-4 w-4" />
-              {api.isNative ? "Mit Standard-App öffnen" : "In neuem Tab öffnen"}
-            </Button>
+      <div className="flex h-[calc(90dvh-9rem)] min-h-64 flex-col gap-3">
+        <div className="min-h-0 flex-1">
+          {kind === "pdf" ? (
+            pdfViaCanvas ? (
+              <PdfViewer blob={blob} />
+            ) : (
+              <iframe src={src} title={file.filename} className="h-full w-full rounded-xl border-0 bg-white" />
+            )
+          ) : kind === "image" ? (
+            <div className="flex h-full items-center justify-center overflow-auto">
+              <img src={src} alt={file.filename} className="max-h-full max-w-full rounded-xl object-contain" />
+            </div>
+          ) : kind === "video" ? (
+            <video src={src} controls playsInline className="h-full w-full rounded-xl bg-black" />
+          ) : text ? (
+            <div className="scroll-area h-full rounded-xl bg-white/60 p-4 dark:bg-white/5">
+              {text.title && <div className="mb-1 font-semibold">{text.title}</div>}
+              {text.headings.length > 0 && (
+                <ul className="mb-3 list-disc pl-5 text-sm text-slate-600 dark:text-neutral-300">
+                  {text.headings.slice(0, 30).map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              )}
+              <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed">{text.body || "(kein Text gefunden)"}</pre>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Eye className="h-8 w-8" />}
+              title="Keine integrierte Vorschau für dieses Format"
+              text="Lade die Datei herunter oder öffne sie in einer passenden App."
+            />
           )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={() => onOpenExternal(file)}>
+            <FolderOpen className="h-4 w-4" />
+            {api.isNative ? "Extern öffnen" : "In neuem Tab öffnen"}
+          </Button>
           <Button variant="primary" onClick={() => onExport(file)}>
             <Download className="h-4 w-4" />
-            Exportieren
+            Herunterladen
           </Button>
         </div>
       </div>
@@ -237,7 +284,7 @@ export default function Documents() {
   const [course, setCourse] = useState<number | "all">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  const [preview, setPreview] = useState<{ file: FileItem; url: string } | null>(null);
+  const [preview, setPreview] = useState<{ file: FileItem; url: string; blob: Blob } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [texts, setTexts] = useState<Map<string, DocTextRow>>(new Map());

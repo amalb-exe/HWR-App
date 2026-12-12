@@ -97,7 +97,53 @@ html.dark .glass-strong {
 
 .scroll-area {
   overflow-y: auto;
+  overflow-x: clip;
   -webkit-overflow-scrolling: touch;
+}
+
+/* ---- Overflow guards: nothing may push the layout wider than the screen (iOS shifted views). ---- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  overflow-x: clip;
+  max-width: 100%;
+}
+main {
+  overflow-wrap: anywhere;
+}
+main :where(.flex, .grid) > :not(button) {
+  min-width: 0;
+}
+img,
+video,
+canvas,
+iframe,
+table,
+pre {
+  max-width: 100%;
+}
+input,
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+/* iOS gives date inputs an intrinsic width wider than small screens. */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-height: 2.375rem;
+}
+.touch-pan-y {
+  touch-action: pan-y;
 }
 .scroll-area::-webkit-scrollbar {
   width: 10px;
@@ -116,7 +162,8 @@ html.dark .glass-strong {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    /* "none" (not translateY(0)) so fixed-position children are not trapped in this element */
+    transform: none;
   }
 }
 .animate-fade-up {

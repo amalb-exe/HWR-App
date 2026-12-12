@@ -3,23 +3,9 @@ import { ExternalLink, Loader2, Mail, Megaphone } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
+import MailBody from "./MailBody";
 import type { MailItem, OverrideInfo } from "../core/types";
 import { Badge, Button, Modal } from "./ui";
-
-function highlight(body: string, snippet: string) {
-  const needle = snippet.trim().slice(0, 80);
-  if (!needle) return body;
-  const idx = body.indexOf(needle.slice(0, Math.min(needle.length, 40)));
-  if (idx < 0) return body;
-  const end = Math.min(body.length, idx + snippet.length);
-  return (
-    <>
-      {body.slice(0, idx)}
-      <mark className="rounded bg-amber-300/50 px-0.5 text-inherit dark:bg-amber-400/30">{body.slice(idx, end)}</mark>
-      {body.slice(end)}
-    </>
-  );
-}
 
 export default function MailPreview({ info, onClose }: { info: OverrideInfo | null; onClose: () => void }) {
   const [mail, setMail] = useState<MailItem | null>(null);
@@ -72,8 +58,8 @@ export default function MailPreview({ info, onClose }: { info: OverrideInfo | nu
           {error && <div className="text-sm text-red-600">{error}</div>}
           {!mail && !error && <Loader2 className="h-5 w-5 animate-spin text-slate-400" />}
           {mail && (
-            <div className="whitespace-pre-wrap break-words rounded-xl bg-white/50 p-4 text-sm leading-relaxed dark:bg-white/5">
-              {mail.body ? highlight(mail.body, info.snippet) : "(kein Textinhalt)"}
+            <div className="rounded-xl bg-white/50 p-4 dark:bg-white/5">
+              <MailBody mail={mail} />
             </div>
           )}
           {mail?.url && (

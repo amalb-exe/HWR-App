@@ -60,7 +60,7 @@ interface Extracted {
 
 let pdfLib: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | null = null;
 
-function pdfjs() {
+export function pdfjs() {
   if (!pdfLib) {
     pdfLib = import("pdfjs-dist/legacy/build/pdf.mjs").then((lib) => {
       lib.GlobalWorkerOptions.workerPort = new Worker(new URL("./pdfWorker.ts", import.meta.url), { type: "module" });

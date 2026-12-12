@@ -11,7 +11,7 @@ import {
   RefreshCw,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtRelative } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
@@ -71,6 +71,14 @@ export default function Layout({
   children: ReactNode;
 }) {
   const compact = useCompactLayout();
+  const mainRef = useRef<HTMLElement>(null);
+  // iOS could pan the content sideways and keep that offset across tabs → always back to the left edge.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ left: 0, top: 0 });
+  }, [view]);
+  const keepLeft = () => {
+    if (mainRef.current && mainRef.current.scrollLeft !== 0) mainRef.current.scrollLeft = 0;
+  };
   const { toast, syncing, progress } = useData();
   const [moreOpen, setMoreOpen] = useState(false);
   const current = NAV.find((n) => n.id === view);
@@ -102,7 +110,13 @@ export default function Layout({
             <div className="truncate px-4 pb-2 text-xs text-slate-500 dark:text-neutral-400">{progress.message}</div>
           )}
         </header>
-        <main className="scroll-area flex-1 pb-28 pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">{children}</main>
+        <main
+          ref={mainRef}
+          onScroll={keepLeft}
+          className="scroll-area touch-pan-y min-w-0 flex-1 overflow-x-hidden pb-28 pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+        >
+          {children}
+        </main>
         <nav className="glass-strong pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-900/5 dark:border-white/5">
           <div className="mx-auto flex max-w-lg justify-around px-2 pt-1.5">
             {tabs.map(({ id, label, icon: Icon }) => (
@@ -193,7 +207,7 @@ export default function Layout({
         </nav>
         <SyncButton compact={false} />
       </aside>
-      <main className="scroll-area flex-1 px-6 py-6 lg:px-10">
+      <main ref={mainRef} onScroll={keepLeft} className="scroll-area min-w-0 flex-1 overflow-x-hidden px-6 py-6 lg:px-10">
         <div className="mx-auto max-w-5xl">
           <h1 className="mb-5 text-2xl font-semibold tracking-tight">{current?.label}</h1>
           {children}

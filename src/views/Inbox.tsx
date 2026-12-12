@@ -1,5 +1,6 @@
 import { ArrowDownToLine, ExternalLink, Inbox as InboxIcon, Loader2, Megaphone, RefreshCw, Search, Sparkles, Star, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import MailBody from "../components/MailBody";
 import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type BadgeTone } from "../components/ui";
 import type { MailMetaRow } from "../core/db";
 import type { MailItem } from "../core/types";
@@ -278,7 +279,7 @@ export default function Inbox() {
                 </ul>
               </div>
             )}
-            <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">{openItem.mail.body || "(kein Text)"}</div>
+            <MailBody mail={openItem.mail} />
             <div className="text-xs text-slate-500">
               Eingeordnet als <b>{openItem.important ? "wichtig" : "unwichtig"}</b> ({BY_LABEL[openItem.by]}): {openItem.reason}
             </div>

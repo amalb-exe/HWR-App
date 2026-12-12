@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -70,6 +71,37 @@ export function Badge({ tone = "slate", children, className }: { tone?: BadgeTon
   );
 }
 
+/** Drag-down-to-dismiss for sheets: returns the current offset and pointer handlers for the grab area. */
+export function useSheetDrag(onClose: () => void) {
+  const [dy, setDy] = useState(0);
+  const start = useRef<number | null>(null);
+  return {
+    dy,
+    handlers: {
+      onPointerDown: (e: ReactPointerEvent) => {
+        start.current = e.clientY;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      },
+      onPointerMove: (e: ReactPointerEvent) => {
+        if (start.current != null) setDy(Math.max(0, e.clientY - start.current));
+      },
+      onPointerUp: () => {
+        if (start.current != null && dy > 110) onClose();
+        start.current = null;
+        setDy(0);
+      },
+      onPointerCancel: () => {
+        start.current = null;
+        setDy(0);
+      },
+    },
+  };
+}
+
+/**
+ * Dialog / bottom sheet. Rendered into <body> (portal) so transformed or blurred ancestors cannot
+ * clip or shift it; max 90dvh with internal scrolling, safe-area padding, drag-down to dismiss.
+ */
 export function Modal({
   open,
   onClose,
@@ -83,32 +115,43 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  const { dy, handlers } = useSheetDrag(onClose);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
+        style={dy ? { transform: `translate3d(0, ${dy}px, 0)`, transition: "none" } : undefined}
         className={cx(
-          "glass-strong animate-fade-up pb-safe flex max-h-[92vh] w-full flex-col rounded-t-3xl border border-white/40 shadow-2xl sm:rounded-3xl dark:border-white/10",
+          "glass-strong animate-fade-up flex max-h-[90dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-2xl border border-white/40 shadow-2xl transition-transform sm:rounded-2xl dark:border-white/10",
           wide ? "sm:max-w-5xl" : "sm:max-w-xl",
         )}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-900/5 px-5 py-4 dark:border-white/10">
-          <div className="min-w-0 flex-1 text-base font-semibold">{title}</div>
-          <button onClick={onClose} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/10" aria-label="Schließen">
+        <div {...handlers} className="touch-none select-none pt-2 sm:hidden">
+          <div className="mx-auto h-1 w-10 rounded-full bg-slate-900/20 dark:bg-white/25" />
+        </div>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-900/5 px-5 py-3.5 dark:border-white/10">
+          <div className="min-w-0 flex-1 truncate text-base font-semibold">{title}</div>
+          <button onClick={onClose} className="shrink-0 rounded-full p-1.5 text-slate-500 hover:bg-slate-900/5 dark:hover:bg-white/10" aria-label="Schließen">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="scroll-area flex-1 px-5 py-4">{children}</div>
+        <div className="scroll-area min-h-0 min-w-0 flex-1 px-5 pt-4 pb-[calc(16px+env(safe-area-inset-bottom))]">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -133,7 +176,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-1">
+    <div className="flex min-w-0 flex-wrap gap-1.5">
       {options.map((o) => (
         <button
           key={o.value}

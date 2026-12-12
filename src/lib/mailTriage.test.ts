@@ -92,3 +92,13 @@ describe("extractive TL;DR", () => {
     expect(extractiveTldr({ subject: "Nur ein Betreff", body: "" })).toEqual(["Nur ein Betreff"]);
   });
 });
+
+describe("webmail text normalisation", () => {
+  it("turns Open-Xchange display text into plain text", async () => {
+    const { normalizeBody } = await import("../core/scrapers/oxMail");
+    const t = normalizeBody("Kind regards,<br><br>Canice<br>Here&#39;s the link: <a href=\"https://x.org\">Join</a>");
+    expect(t).not.toMatch(/<br>|&#39;|<a /);
+    expect(t).toContain("Here's the link");
+    expect(t).toContain("Canice");
+  });
+});
