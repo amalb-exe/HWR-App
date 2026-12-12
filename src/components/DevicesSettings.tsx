@@ -6,7 +6,8 @@ import { api, errorMessage } from "../lib/api";
 import { fmtDateTime, fmtRelative } from "../lib/format";
 import { useNow } from "../lib/platform";
 import { useData } from "../lib/store";
-import { Badge, Button, inputClass } from "./ui";
+import { syncDevicesNow, useAutoSyncStatus } from "../lib/autoSync";
+import { Badge, Button, cx, inputClass } from "./ui";
 
 function DeviceIcon({ os }: { os: string }) {
   if (/ios|android/i.test(os)) return <Smartphone className="h-5 w-5" />;
@@ -24,6 +25,8 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [reachable, setReachable] = useState<boolean | null>(null);
+  const live = useAutoSyncStatus();
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -43,6 +46,7 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
       setRegistered(reg);
       setServer((await api.devices.server()) ?? "");
       if (reg) await refresh();
+      setReachable(await api.devices.health());
     })();
   }, [refresh]);
 
@@ -65,7 +69,7 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
   async function syncNow() {
     setBusy(true);
     try {
-      const applied = await api.devices.syncNow();
+      const applied = await syncDevicesNow();
       await refresh();
       await reload();
       showToast(
@@ -118,12 +122,12 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
           zugeordnet; das Kennwort wird nur zur Prüfung verwendet und auf dem Server nicht gespeichert.
         </p>
         <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-neutral-300">HWR-App-Server</span>
+          <span className="mb-1 block text-xs font-medium text-slate-600 dark:text-neutral-300">Sync-Endpunkt (dauerhaft, z. B. Cloudflare Worker)</span>
           <input
             className={inputClass}
             inputMode="url"
             autoCapitalize="none"
-            placeholder="https://hwr-app.example.de"
+            placeholder="https://hwr-app-sync.<name>.workers.dev"
             value={server}
             onChange={(e) => setServer(e.target.value)}
           />
@@ -170,7 +174,27 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
         ))}
         {devices && devices.length === 0 && <li className="px-3 py-2.5 text-sm text-slate-500">Keine Geräte.</li>}
       </ul>
-      <div className="text-xs text-slate-500 dark:text-neutral-400">Server: {server}</div>
+      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500 dark:text-neutral-400">
+        <span
+          className={cx(
+            "h-2 w-2 rounded-full",
+            live.state === "syncing" ? "animate-pulse bg-blue-500" : live.state === "ok" || (live.state === "idle" && reachable) ? "bg-green-500" : live.state === "offline" || reachable === false ? "bg-amber-500" : live.state === "error" ? "bg-red-500" : "bg-slate-400",
+          )}
+        />
+        <span>
+          {live.state === "syncing"
+            ? "Gleicht ab …"
+            : live.state === "offline" || reachable === false
+              ? "Offline – Änderungen werden später übertragen"
+              : live.state === "error"
+                ? `Fehler: ${live.error}`
+                : live.at
+                  ? `Synchron · ${fmtRelative(Math.min(Math.floor(live.at / 1000), now), now)}`
+                  : "Verbunden"}
+          {live.pending && live.state !== "syncing" ? " · Änderungen ausstehend" : ""}
+        </span>
+        <span className="min-w-0 truncate">· {server}</span>
+      </div>
     </div>
   );
 }

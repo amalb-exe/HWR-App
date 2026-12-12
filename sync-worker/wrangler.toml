@@ -1,0 +1,9 @@
+# HWR App 24/7 device sync – Cloudflare Workers + D1 (free tier). Setup: see sync-worker/README.md
+name = "hwr-app-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hwr-app-sync"
+database_id = "REPLACE_WITH_DATABASE_ID"

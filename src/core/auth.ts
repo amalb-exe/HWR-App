@@ -1,6 +1,6 @@
 import { clearCredentials, loadCredentials, saveCredentials, setSessionCredentials } from "./credentials";
 import { clearCache, db, getSetting, setSetting } from "./db";
-import { forgetRegistration, isRegistered, register, revokeDevice, syncServer } from "./deviceSync";
+import { forgetRegistration, isRegistered, register, revokeDevice, syncEndpoint } from "./deviceSync";
 import { deleteWebFeed } from "./feed";
 import { oxLogin } from "./scrapers/oxMail";
 import { AuthError, session } from "./session";
@@ -34,7 +34,7 @@ export async function login(usernameRaw: string, password: string): Promise<Auth
   await saveCredentials(creds);
   await setSetting("username", username);
   // Link this device to the account (settings/alarms follow to other devices). Optional.
-  if (await syncServer()) {
+  if (await syncEndpoint()) {
     await register(creds).catch((e) => console.warn("Geräte-Sync nicht verfügbar", e));
   }
   return { loggedIn: true, username, mailOk };

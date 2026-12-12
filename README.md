@@ -87,6 +87,9 @@ The AI features use the official Anthropic SDK with **Claude Opus 5.5** (`claude
 
 Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on.
 
+### 24/7 device sync (free)
+Deploy `sync-worker/` to Cloudflare Workers + D1 (see `sync-worker/README.md`) and enter its URL under *Einstellungen › Geräte*. Devices then stay in sync without a running PC: automatically at start, after changes, every 5 min and when back online; offline changes are sent later, the newest change per setting wins.
+
 ### Builds on GitHub (all platforms)
 Every push to `main` runs `.github/workflows/builds.yml`: tests, then Windows (`HWR-App-windows`: setup + portable `.exe`), macOS (`HWR-App-macos`: universal `.dmg` + zipped `.app`, ad-hoc signed – first start via right-click › Öffnen), Android (`HWR-App-android`: debug `.apk`; with keystore secrets a signed `.apk` + `.aab`) and iOS (`HWR-App-ios`: unsigned `.ipa`, signed with certificate secrets). Download them under *Actions › Builds › Artifacts*. A tag publishes them as a release:
 ```powershell

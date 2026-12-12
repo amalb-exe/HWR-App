@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeviceRevokedError } from "../core/deviceSync";
+import { settingEntries } from "../core/sync";
+import { useAutoDeviceSync } from "./autoSync";
 import { SyncBusyError } from "../core/sync";
 import type { ChangeEntry, Course, FileItem, LectureView, Settings, SyncProgress, SyncReport, Task } from "../core/types";
 import { api, errorMessage } from "./api";
@@ -205,6 +207,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     registerPeriodicSync(intervalMin);
     return () => window.clearInterval(id);
   }, [intervalMin, sync]);
+
+  // 24/7 device sync: settings, timetable and study plans follow other devices automatically.
+  useAutoDeviceSync(
+    useCallback(
+      (applied) => {
+        void reload();
+        showToast(`${applied.length} Änderung(en) von anderen Geräten übernommen`, settingEntries(applied, Math.floor(Date.now() / 1000)));
+      },
+      [reload, showToast],
+    ),
+  );
 
   const value = useMemo(
     () => ({ lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, holdToast, dismissToast, reload, sync, updateSetting, replaceFile }),

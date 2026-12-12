@@ -15,6 +15,8 @@ import {
   renameThisDevice,
   revokeDevice,
   syncServer,
+  syncEndpoint,
+  syncHealth,
   type DeviceInfo,
 } from "../core/deviceSync";
 import { deleteWebFeed, feedUrl, publishFeed } from "../core/feed";
@@ -49,6 +51,7 @@ const EDITABLE = new Set([
   "setup_done",
   "alarm_rules",
   "sync_server",
+  "sync_endpoint",
   "ai_mode",
   "ai_model",
   "ai_auto",
@@ -163,7 +166,7 @@ export const api = {
     if (value !== "" && key === "moodle_calendar_url") value = normalizeCalendarUrl(value);
     if (value !== "" && key === "timetable_ics_url") value = normalizeIcsUrl(value);
     if (value !== "" && key === "alarm_rules") value = JSON.stringify(parseRules(value));
-    if (value !== "" && key === "sync_server" && !/^https?:\/\/[^/\s]+/i.test(value)) throw new Error("Server-Adresse muss mit https:// beginnen.");
+    if (value !== "" && (key === "sync_server" || key === "sync_endpoint") && !/^https?:\/\/[^/\s]+/i.test(value)) throw new Error("Server-Adresse muss mit https:// beginnen.");
     if (key === "ai_mode" && !["off", "server", "key"].includes(value)) throw new Error("Ungültiger KI-Modus.");
     if (key === "timetable_ics_data" && rawValue.length > 0) value = rawValue; // keep the file byte-exact
     if (value === "") await deleteSetting(key);
@@ -236,7 +239,8 @@ export const api = {
   // ---------------------------------------------------------------- devices
 
   devices: {
-    server: syncServer,
+    server: syncEndpoint,
+    health: syncHealth,
     isRegistered,
     describe: describeDevice,
     list: (): Promise<DeviceInfo[]> => listDevices(),

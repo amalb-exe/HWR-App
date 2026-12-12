@@ -4,6 +4,7 @@
 #
 # Optional repository variable:
 #   HWR_APP_SERVER   https://… of your HWR-App server – default sync/IMAP/video server of the apps.
+#   HWR_APP_SYNC_URL https://… of the Cloudflare sync worker (sync-worker/) – permanent 24/7 device sync.
 # Optional secrets for a signed Android release:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Optional secrets for a signed iOS build (otherwise an unsigned .ipa, e.g. for AltStore/Sideloadly):
@@ -23,6 +24,7 @@ permissions:
 
 env:
   VITE_PROXY_URL: ${{ vars.HWR_APP_SERVER }}
+  VITE_SYNC_URL: ${{ vars.HWR_APP_SYNC_URL }}
 
 jobs:
   test:

@@ -1,0 +1,11 @@
+{
+  "name": "hwr-app-sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:init": "wrangler d1 execute hwr-app-sync --remote --file schema.sql",
+    "dev": "wrangler d1 execute hwr-app-sync --local --file schema.sql && wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}

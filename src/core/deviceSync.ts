@@ -71,6 +71,7 @@ export async function markChanged(key: string): Promise<void> {
   const m = await meta();
   m[key] = Date.now();
   await setSetting("sync_meta", JSON.stringify(m));
+  (globalThis as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent?.(new Event(SYNC_DIRTY_EVENT));
 }
 
 async function secret(id: string): Promise<string | null> {
@@ -90,12 +91,35 @@ export async function syncServer(): Promise<string | null> {
   return null;
 }
 
+/** Permanent sync endpoint (Cloudflare Worker): own setting, else build-time VITE_SYNC_URL, else the HWR App server. */
+export const SYNC_URL: string = ((import.meta.env.VITE_SYNC_URL as string | undefined) ?? "").replace(/\/$/, "");
+export async function syncEndpoint(): Promise<string | null> {
+  const s = (await getSetting("sync_endpoint"))?.trim();
+  if (s) return s.replace(/\/$/, "");
+  return SYNC_URL || (await syncServer());
+}
+
+/** Reachability of the sync endpoint (for the live status). */
+export async function syncHealth(): Promise<boolean> {
+  const base = await syncEndpoint();
+  if (!base) return false;
+  try {
+    const res = await fetch(`${base}/api/sync/health`, { cache: "no-store" });
+    return res.ok || res.status === 404; // older self-hosted servers have no health route
+  } catch {
+    return false;
+  }
+}
+
+/** Fired when a synced setting changed locally (the UI debounces an exchange). */
+export const SYNC_DIRTY_EVENT = "hwr-app:sync-dirty";
+
 export async function isRegistered(): Promise<boolean> {
   return (await secret("syncToken")) != null;
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const server = await syncServer();
+  const server = await syncEndpoint();
   const token = await secret("syncToken");
   if (!server || !token) throw new Error("Geräte-Sync ist nicht eingerichtet");
   let res: Response;
@@ -152,10 +176,10 @@ export async function describeDevice(): Promise<{ name: string; os: string }> {
 
 export async function register(creds: Credentials, server?: string): Promise<void> {
   if (server !== undefined) {
-    if (server.trim()) await setSetting("sync_server", server.trim().replace(/\/$/, ""));
-    else await deleteSetting("sync_server");
+    if (server.trim()) await setSetting("sync_endpoint", server.trim().replace(/\/$/, ""));
+    else await deleteSetting("sync_endpoint");
   }
-  const base = await syncServer();
+  const base = await syncEndpoint();
   if (!base) throw new Error("Bitte die Adresse deines HWR-App-Servers angeben.");
   const { name, os } = await describeDevice();
   let res: Response;
