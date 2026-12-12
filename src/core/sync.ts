@@ -10,12 +10,13 @@ import { buildViews, computeOverrides, overrideLabel } from "./overrides";
 import { DeviceRevokedError, exchange, type AppliedSetting } from "./deviceSync";
 import { calendarExtras, fetchMoodleCalendar } from "./moodleCalendar";
 import { moodleSnapshot } from "./scrapers/moodle";
+import { samFetch } from "./scrapers/sam";
 import { oxRecent } from "./scrapers/oxMail";
 import { fetchTimetable } from "./scrapers/timetable";
 import { session } from "./session";
 import { transport } from "./transport";
 import type { ChangeEntry, Lecture, LectureView, MailItem, SyncProgress, SyncReport, Task } from "./types";
-import { berlinDateKey, fmtBerlin, nowTs } from "./util";
+import { berlinDateKey, collapse, fmtBerlin, nowTs } from "./util";
 
 export const MAIL_WINDOW_DAYS = 30;
 export const MAIL_LIMIT = 120;
@@ -87,6 +88,9 @@ export function diffLectures(old: Lecture[], next: Lecture[], now: number): stri
 }
 
 const SETTING_LABELS: Record<string, string> = {
+  sam_enabled: "S.A.M.-Abgleich",
+  sam_lang: "S.A.M.-Sprache",
+  sam_username: "S.A.M.-Benutzername",
   timetable_ics_url: "Stundenplan-Link",
   timetable_ics_data: "Stundenplan-Datei",
   timetable_ics_name: "Stundenplan-Dateiname",
@@ -332,11 +336,43 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     });
   }
 
+  // -------------------------------------------------------------- S.A.M. (optional)
+  const samMsgs: string[] = [];
+  if ((await getSetting("sam_enabled")) === "1") {
+    progress("sam", "S.A.M. wird geprüft …");
+    try {
+      const page = await samFetch("/");
+      const seenRaw = await getSetting("sam_seen");
+      const seen = new Set<string>(seenRaw ? (JSON.parse(seenRaw) as string[]) : []);
+      const current = [
+        ...page.items.map((i) => ({
+          key: `${i.group}|${i.href ?? i.title}|${i.meta}`,
+          title: i.title,
+          after: i.meta || null,
+          source: `S.A.M. · ${page.tabs.find((t) => t.id === i.group)?.label ?? "Startseite"}`,
+        })),
+        ...page.sections.map((s) => {
+          const text = collapse(s.html.replace(/<[^>]+>/g, " "));
+          return { key: `s|${s.title}|${text.slice(0, 160)}`, title: s.title, after: text.slice(0, 140), source: "S.A.M. · Startseite" };
+        }),
+      ];
+      // First run only remembers the current state, later runs report what is new.
+      if (seenRaw)
+        for (const c of current.filter((c) => !seen.has(c.key))) {
+          entries.push({ kind: "neu", area: "S.A.M.", title: c.title, after: c.after, source: c.source, at: now });
+          samMsgs.push(c.title);
+        }
+      await setSetting("sam_seen", JSON.stringify(current.map((c) => c.key)));
+    } catch (e) {
+      report.warnings.push(`S.A.M.: ${errText(e)}`);
+    }
+  }
+
   // -------------------------------------------------------------- notifications
   const byCourse = new Map<string, string[]>();
   for (const [course, name] of newFiles) byCourse.set(course, [...(byCourse.get(course) ?? []), name]);
   const fileMsgs = [...byCourse].map(([course, names]) => (names.length === 1 ? `${names[0]} – ${course}` : `${names.length} neue Dateien in ${course}`));
-  report.changes.push(...timetableChanges, ...overrideMsgs, ...newTasks.map((t) => `Neue Aufgabe: ${t}`), ...fileMsgs.map((m) => `Neue Datei: ${m}`));
+  report.changes.push(...timetableChanges, ...overrideMsgs, ...newTasks.map((t) => `Neue Aufgabe: ${t}`), ...fileMsgs.map((m) => `Neue Datei: ${m}`), ...samMsgs.map((m) => `S.A.M.: ${m}`));
   report.entries = entries;
 
   if (shouldNotify) {
@@ -344,6 +380,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     await notifyBatch("Hinweis aus E-Mail", overrideMsgs, (n) => `${n} Veranstaltungen mit neuen Hinweisen`);
     await notifyBatch("Neue Aufgabe", newTasks, (n) => `${n} neue Aufgaben in Moodle`);
     await notifyBatch("Neue Unterlagen", fileMsgs, (n) => `Neue Dateien in ${n} Kursen`);
+    await notifyBatch("Neu in S.A.M.", samMsgs, (n) => `${n} neue Einträge in S.A.M.`);
   }
 
   // -------------------------------------------------------------- finish

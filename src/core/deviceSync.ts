@@ -29,6 +29,9 @@ export const SYNC_KEYS = [
   "doc_org",
   "doc_topics_ai",
   "study_plans",
+  "sam_enabled",
+  "sam_lang",
+  "sam_username",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 

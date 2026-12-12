@@ -165,6 +165,16 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
           <div className="text-sm font-medium sm:text-right">{username ?? "–"}</div>
         </Row>
         <MoodleTokenSettings />
+        <Row label="S.A.M.-Benutzername" hint="Nur nötig, wenn er vom HWR-Login abweicht (Kennwort wird übernommen)">
+          <input
+            className={inputClass}
+            placeholder={username ?? "wie HWR-Login"}
+            defaultValue={settings.sam_username ?? ""}
+            onBlur={(e) => e.target.value.trim() !== (settings.sam_username ?? "") && change("sam_username", e.target.value.trim())}
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </Row>
         <Row label="Abmelden" hint="Entfernt Zugangsdaten, Cache und Offline-Dateien">
           <Button variant="danger" className="w-full" onClick={logout}>
             <LogOut className="h-4 w-4" /> Abmelden

@@ -13,6 +13,7 @@ import StudyPlanView from "./views/StudyPlan";
 import Tasks from "./views/Tasks";
 import Documents from "./views/Documents";
 import Exams from "./views/Exams";
+import SamView from "./views/Sam";
 import SettingsView from "./views/Settings";
 import Setup, { clearSharedCourseParam, sharedCourseFromUrl } from "./views/Setup";
 
@@ -97,6 +98,7 @@ export default function App() {
         {view === "documents" && <Documents />}
         {view === "study" && <StudyPlanView />}
         {view === "exams" && <Exams />}
+        {view === "sam" && <SamView />}
         {view === "settings" && (
           <SettingsView
             username={auth.username}

@@ -4,6 +4,7 @@ import {
   FolderOpen,
   GraduationCap,
   Inbox,
+  Landmark,
   LayoutDashboard,
   ListChecks,
   Loader2,
@@ -19,7 +20,7 @@ import { useData } from "../lib/store";
 import ChangesSheet from "./ChangesSheet";
 import { cx, useSheetDrag } from "./ui";
 
-export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "settings";
+export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "sam" | "settings";
 
 const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
@@ -29,6 +30,7 @@ const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "documents", label: "Dokumente", icon: FolderOpen },
   { id: "study", label: "Lernplan", icon: BookOpenCheck },
   { id: "exams", label: "Prüfungen", icon: GraduationCap },
+  { id: "sam", label: "S.A.M.", icon: Landmark },
   { id: "settings", label: "Einstellungen", icon: SettingsIcon },
 ];
 
