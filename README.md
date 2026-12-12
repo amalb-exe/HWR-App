@@ -26,7 +26,7 @@ UniManager/
 ├─ android/  ios/          Capacitor projects (generated, customised: permissions, icons, version)
 ├─ capacitor.config.ts
 ├─ shared/videoSearch.js    keyless YouTube/Studyflix search parsing (server, Windows app and mobile apps)
-└─ .github/workflows/builds.yml   CI: tests + Windows .exe + Android .apk + iOS .ipa (release on tag v*)
+└─ .github/workflows/builds.yml   CI: tests + Windows .exe + macOS .dmg + Android .apk/.aab + iOS .ipa (release on tag v*)
 ```
 
 ## Your own credentials (BYOK)
@@ -63,7 +63,7 @@ Configuration in `.env` (optional, see `.env.example`): `HOST`, `PORT`, `ANTHROP
 ```powershell
 npm run tauri build -- --bundles nsis
 ```
-→ `src-tauri\target\release\unimanager.exe` (portable) and `src-tauri\target\release\bundle\nsis\UniManager_2.0.0_x64-setup.exe`.
+→ `src-tauri\target\release\unimanager.exe` (portable) and `src-tauri\target\release\bundle\nsis\UniManager_2.1.0_x64-setup.exe`.
 
 ### Android (.apk)
 Locally (needs Android Studio or SDK + JDK 21, `ANDROID_HOME` set):
@@ -88,11 +88,12 @@ The AI features use the official Anthropic SDK with **Claude Opus 5.5** (`claude
 Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on.
 
 ### Builds on GitHub (all platforms)
-Every push to `main` runs `.github/workflows/builds.yml`: tests, then Windows (`UniManager-windows`: portable `unimanager.exe` + setup), Android (`UniManager-android`: debug `.apk`, signed release with keystore secrets) and iOS (`UniManager-ios`: unsigned `.ipa`, signed with certificate secrets). Download them under *Actions › Builds › Artifacts*. A tag publishes them as a release:
+Every push to `main` runs `.github/workflows/builds.yml`: tests, then Windows (`UniManager-windows`: setup + portable `.exe`), macOS (`UniManager-macos`: universal `.dmg` + zipped `.app`, ad-hoc signed – first start via right-click › Öffnen), Android (`UniManager-android`: debug `.apk`; with keystore secrets a signed `.apk` + `.aab`) and iOS (`UniManager-ios`: unsigned `.ipa`, signed with certificate secrets). Download them under *Actions › Builds › Artifacts*. A tag publishes them as a release:
 ```powershell
 git tag v2.1.0
 git push origin v2.1.0
 ```
+**Auto-update:** the apps check `releases/latest` of this repository at start and every 6 h (Settings › Über UniManager › Nach Updates suchen). Windows downloads and starts the installer (portable: downloads the new `.exe`), macOS opens the new `.dmg`, Android downloads the `.apk`, iOS opens the release page; the web/PWA build reloads itself when the server serves a new version. Another repository: `VITE_UPDATE_REPO=owner/repo` at build time. Android updates install over the old version only when every build is signed with the same key – set the keystore secrets (debug builds of different CI runs have different keys).
 
 ### Tests
 ```powershell
