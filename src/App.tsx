@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { IS_CAPACITOR } from "./core/platform";
 import { Loader2 } from "lucide-react";
 import { api } from "./lib/api";
 import { DataProvider } from "./lib/store";
@@ -19,6 +20,33 @@ export default function App() {
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   const [setupDone, setSetupDone] = useState<boolean | null>(null);
   const [view, setView] = useState<ViewId>("timetable");
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const history = useRef<ViewId[]>([]);
+  const navigate = useCallback((v: ViewId) => {
+    if (v === viewRef.current) return;
+    history.current = [...history.current.slice(-30), viewRef.current];
+    setView(v);
+  }, []);
+  /** Back to the previous view; false when there is none. */
+  const back = useCallback((): boolean => {
+    const prev = history.current.pop();
+    if (!prev) return false;
+    setView(prev);
+    return true;
+  }, []);
+
+  // Android hardware/gesture back: previous view, otherwise send the app to the background.
+  useEffect(() => {
+    if (!IS_CAPACITOR) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void import("@capacitor/app").then(({ App: CapApp }) =>
+      CapApp.addListener("backButton", () => {
+        if (!back()) void CapApp.minimizeApp();
+      }).then((h) => (handle = h)),
+    );
+    return () => void handle?.remove();
+  }, [back]);
 
   useEffect(() => {
     // Auto-login: credentials and the cached timetable are stored locally, so the app opens
@@ -61,9 +89,9 @@ export default function App() {
 
   return (
     <DataProvider>
-      <Layout view={view} onNavigate={setView}>
-        {view === "dashboard" && <Dashboard onNavigate={setView} />}
-        {view === "timetable" && <Timetable onNavigate={setView} />}
+      <Layout view={view} onNavigate={navigate} onBack={() => back()}>
+        {view === "dashboard" && <Dashboard onNavigate={navigate} />}
+        {view === "timetable" && <Timetable onNavigate={navigate} />}
         {view === "inbox" && <Inbox />}
         {view === "tasks" && <Tasks />}
         {view === "documents" && <Documents />}

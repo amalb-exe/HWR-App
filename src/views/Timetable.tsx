@@ -1,5 +1,5 @@
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, Filter, Loader2, RefreshCw, Share2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import LectureCard from "../components/LectureCard";
 import MailPreview from "../components/MailPreview";
 import NextLectureTimer from "../components/NextLectureTimer";
@@ -9,6 +9,7 @@ import { Button, Card, EmptyState, Modal, cx } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { addDays, dateDayKey, dayKey, fmtDayHeader, fmtRelative, fmtShortDate, fmtTime, isoWeek, startOfWeek } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
+import { useSwipePager } from "../lib/swipe";
 import { useData } from "../lib/store";
 import type { LectureView, OverrideInfo } from "../core/types";
 
@@ -73,30 +74,23 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
     return () => window.removeEventListener("keydown", onKey);
   }, [goWeek, goToday, detail, mailInfo]);
 
-  // Mobile: swipe between days (and over the week boundary).
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const onTouchStart = (e: TouchEvent) => {
-    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-  };
-  const onTouchEnd = (e: TouchEvent) => {
-    const start = touch.current;
-    touch.current = null;
-    if (!start) return;
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    if (dx < 0) {
-      if (selectedDay < 4) setSelectedDay(selectedDay + 1);
-      else {
+  // Mobile: swipe between days (also across the week boundary); larger touch screens: between weeks.
+  const stepDay = useCallback(
+    (dir: 1 | -1) => {
+      const n = selectedDay + dir;
+      if (n > 4) {
         goWeek(1);
         setSelectedDay(0);
-      }
-    } else if (selectedDay > 0) setSelectedDay(selectedDay - 1);
-    else {
-      goWeek(-1);
-      setSelectedDay(4);
-    }
-  };
+      } else if (n < 0) {
+        goWeek(-1);
+        setSelectedDay(4);
+      } else setSelectedDay(n);
+    },
+    [selectedDay, goWeek],
+  );
+  const stepWeek = useCallback((dir: 1 | -1) => goWeek(dir), [goWeek]);
+  const dayPager = useSwipePager(stepDay, compact);
+  const weekPager = useSwipePager(stepWeek, !compact);
 
   function openLecture(l: LectureView) {
     // Jump to the lecture's week so the grid shows it, then open the details.
@@ -220,7 +214,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
       {toolbar}
 
       {compact ? (
-        <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div>
           <div className="glass mb-3 grid grid-cols-5 gap-1 rounded-2xl p-1">
             {workdays.map((d, i) => {
               const key = dateDayKey(d);
@@ -241,6 +235,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
               );
             })}
           </div>
+          <div ref={dayPager.ref} style={dayPager.style} {...dayPager.handlers}>
           <h2 className={cx("mb-2 px-1 text-sm font-semibold", dateDayKey(selectedDate) === todayKey ? "text-blue-600 dark:text-blue-400" : "text-slate-500 dark:text-neutral-400")}>
             {fmtDayHeader(Math.floor(selectedDate.getTime() / 1000))}
             {dateDayKey(selectedDate) === todayKey && " · Heute"}
@@ -254,6 +249,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
               ))}
             </div>
           )}
+          </div>
           <p className="mt-3 text-center text-xs text-slate-400">Wischen für den nächsten/vorherigen Tag</p>
         </div>
       ) : (
@@ -263,7 +259,9 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
               {onlyChanges ? "Keine Änderungen in dieser Woche." : "Keine Veranstaltungen in dieser Woche."}
             </Card>
           )}
-          <WeekGrid days={workdays} byDay={byDay} now={now} onSelect={setDetail} />
+          <div ref={weekPager.ref} style={weekPager.style} {...weekPager.handlers}>
+            <WeekGrid days={workdays} byDay={byDay} now={now} onSelect={setDetail} />
+          </div>
         </>
       )}
 

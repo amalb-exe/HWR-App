@@ -18,7 +18,7 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass } from "../components/ui";
 import type { Exam, FileItem } from "../core/types";
 import { saveBlob } from "../core/files";
@@ -27,6 +27,7 @@ import { loadDocTexts } from "../lib/docText";
 import { autoTopics, parseAiTopics, topicsFromAi } from "../lib/docTopics";
 import { openUrl } from "../lib/open";
 import { useCompactLayout } from "../lib/platform";
+import { useSwipePager } from "../lib/swipe";
 import { useData } from "../lib/store";
 import {
   addDaysKey,
@@ -142,6 +143,14 @@ export default function StudyPlanView() {
   }, []);
 
   const active = plans.find((p) => p.id === activeId) ?? plans[0] ?? null;
+  const tabPager = useSwipePager(
+    useCallback((dir: 1 | -1) => {
+      const next = dir > 0 ? "zeitplan" : "themen";
+      if (next === mobileTab) return false;
+      setMobileTab(next);
+    }, [mobileTab]),
+    compact,
+  );
   const today = todayKey();
   const result = useMemo(() => (active ? schedule(active, today) : null), [active, today]);
 
@@ -708,7 +717,9 @@ export default function StudyPlanView() {
               { value: "zeitplan", label: "Zeitplan", count: r.days.length },
             ]}
           />
-          {mobileTab === "themen" ? topicsPanel : schedulePanel}
+          <div ref={tabPager.ref} style={tabPager.style} {...tabPager.handlers}>
+            {mobileTab === "themen" ? topicsPanel : schedulePanel}
+          </div>
         </>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

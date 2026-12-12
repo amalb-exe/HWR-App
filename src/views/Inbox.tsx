@@ -10,6 +10,7 @@ import { buildInbox, loadMailMeta, mailHashes, parseOverrides, runAiTriage, with
 import { CATEGORY_LABEL, type MailCategory, type Triage } from "../lib/mailTriage";
 import { openUrl } from "../lib/open";
 import { useNow } from "../lib/platform";
+import { useSwipePager } from "../lib/swipe";
 import { useData } from "../lib/store";
 
 const CATEGORY_TONE: Record<MailCategory, BadgeTone> = {
@@ -156,6 +157,14 @@ export default function Inbox() {
   }, [items, tab, query]);
 
   const openItem = items.find((i) => i.mail.id === openId) ?? null;
+  // Swipe left/right on the list switches between "Wichtig" and "Unwichtig".
+  const tabPager = useSwipePager(
+    useCallback((dir: 1 | -1) => {
+      const next: Triage = dir > 0 ? "unimportant" : "important";
+      if (next === tab || query) return false;
+      setTab(next);
+    }, [tab, query]),
+  );
 
   async function move(item: InboxItem, triage: Triage, scope: "mail" | "sender") {
     try {
@@ -250,7 +259,7 @@ export default function Inbox() {
           {query ? "Keine Treffer." : tab === "important" ? "Keine wichtigen Mails – alles erledigt." : "Keine unwichtigen Mails."}
         </Card>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5" ref={tabPager.ref} style={tabPager.style} {...tabPager.handlers}>
           {visible.map((item) => (
             <MailRow key={item.mail.id} item={item} now={now} onOpen={() => setOpenId(item.mail.id)} onMove={(t, scope) => move(item, t, scope)} />
           ))}

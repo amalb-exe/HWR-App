@@ -11,12 +11,13 @@ import {
   RefreshCw,
   Settings as SettingsIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEdgeSwipeBack } from "../lib/swipe";
 import { fmtRelative } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
 import ChangesSheet from "./ChangesSheet";
-import { cx } from "./ui";
+import { cx, useSheetDrag } from "./ui";
 
 export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "settings";
 
@@ -94,13 +95,18 @@ function ToastBar({ compact }: { compact: boolean }) {
 export default function Layout({
   view,
   onNavigate,
+  onBack,
   children,
 }: {
   view: ViewId;
   onNavigate: (v: ViewId) => void;
+  /** Previous view (edge swipe / Android back). */
+  onBack: () => void;
   children: ReactNode;
 }) {
   const compact = useCompactLayout();
+  const edgeBack = useEdgeSwipeBack(onBack);
+
   const mainRef = useRef<HTMLElement>(null);
   // iOS could pan the content sideways and keep that offset across tabs → always back to the left edge.
   useEffect(() => {
@@ -111,6 +117,8 @@ export default function Layout({
   };
   const { syncing, progress } = useData();
   const [moreOpen, setMoreOpen] = useState(false);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+  const moreDrag = useSheetDrag(closeMore);
   const current = NAV.find((n) => n.id === view);
 
   if (compact) {
@@ -118,7 +126,7 @@ export default function Layout({
     const more = NAV.filter((n) => !MOBILE_TABS.includes(n.id));
     const moreActive = more.some((n) => n.id === view);
     return (
-      <div className="app-bg flex h-full flex-col">
+      <div className="app-bg flex h-full flex-col" {...edgeBack}>
         <header className="glass-strong pt-safe pl-safe pr-safe sticky top-0 z-30 border-b border-slate-900/5 dark:border-white/5">
           <div className="flex h-12 items-center justify-between px-4">
             <h1 className="text-lg font-semibold tracking-tight">{current?.label}</h1>
@@ -176,8 +184,14 @@ export default function Layout({
         </nav>
         {moreOpen && (
           <div className="fixed inset-0 z-40 flex items-end bg-black/30 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
-            <div className="glass-strong pb-safe animate-fade-up w-full rounded-t-3xl p-3" onClick={(e) => e.stopPropagation()}>
-              <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-900/15 dark:bg-white/20" />
+            <div
+              className="glass-strong animate-fade-up max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl p-3 pb-[calc(12px+env(safe-area-inset-bottom))]"
+              style={moreDrag.dy ? { transform: `translate3d(0, ${moreDrag.dy}px, 0)` } : undefined}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div {...moreDrag.handlers} className="-mt-1 touch-none pb-2 pt-1">
+                <div className="mx-auto h-1 w-10 rounded-full bg-slate-900/15 dark:bg-white/20" />
+              </div>
               {more.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
