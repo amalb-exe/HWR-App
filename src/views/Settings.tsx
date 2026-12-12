@@ -12,6 +12,8 @@ import { api, errorMessage } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
 import { IS_MOBILE, IS_WEB } from "../lib/platform";
 import { useData } from "../lib/store";
+import { APP_VERSION, CAN_SELF_UPDATE, checkForUpdate } from "../lib/updates";
+import { UPDATE_EVENT } from "../components/UpdateBanner";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -51,6 +53,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
   const [webFeed, setWebFeed] = useState(settings.web_feed_enabled === "1");
   const [notifyPermission, setNotifyPermission] = useState<boolean | null>(null);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     api.timetableSource().then(setSource).catch(() => setSource(null));
@@ -365,6 +368,33 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             onLoggedOut();
           }}
         />
+      </Card>
+
+      <SectionTitle>Über UniManager</SectionTitle>
+      <Card>
+        <Row
+          label={`Version ${APP_VERSION}`}
+          hint={CAN_SELF_UPDATE ? "Prüft beim Start und alle 6 Stunden auf GitHub-Releases" : "Die Web-App lädt neue Versionen automatisch"}
+        >
+          <Button
+            className="w-full"
+            disabled={checking}
+            onClick={async () => {
+              setChecking(true);
+              try {
+                const u = await checkForUpdate();
+                if (u) window.dispatchEvent(new CustomEvent(UPDATE_EVENT, { detail: u }));
+                showToast(u ? `Version ${u.version} ist verfügbar` : "UniManager ist auf dem neuesten Stand");
+              } catch (e) {
+                showToast(`Update-Prüfung fehlgeschlagen: ${errorMessage(e)}`);
+              } finally {
+                setChecking(false);
+              }
+            }}
+          >
+            {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Nach Updates suchen
+          </Button>
+        </Row>
       </Card>
 
       <SectionTitle>Darstellung</SectionTitle>

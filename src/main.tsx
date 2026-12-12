@@ -10,7 +10,18 @@ applyTheme(undefined);
 // The service worker (offline cache + background sync) is only used by the web/PWA build;
 // inside Tauri the app is served from the bundle anyway.
 if (!IS_TAURI && !IS_CAPACITOR && import.meta.env.MODE !== "mobile" && "serviceWorker" in navigator && import.meta.env.PROD) {
-  import("virtual:pwa-register").then(({ registerSW }) => registerSW({ immediate: true }));
+  // Auto-update: look for a new build hourly and whenever the app comes to the foreground; the new
+  // service worker takes over immediately and the page reloads (registerType "autoUpdate").
+  import("virtual:pwa-register").then(({ registerSW }) =>
+    registerSW({
+      immediate: true,
+      onRegisteredSW(_url, reg) {
+        if (!reg) return;
+        window.setInterval(() => void reg.update(), 3600_000);
+        document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && void reg.update());
+      },
+    }),
+  );
 }
 
 createRoot(document.getElementById("root")!).render(

@@ -402,3 +402,65 @@ pub async fn video_search_page(site: String, query: String) -> AppResult<String>
         .error_for_status()?;
     Ok(res.text().await?)
 }
+
+// ------------------------------------------------------------------ app updates
+
+/// Release downloads of this app only; GitHub redirects them to its asset CDN.
+const RELEASE_PREFIX: &str = "https://github.com/philipptiendatnguyen/UniManager/releases/download/";
+const MAX_UPDATE_BYTES: usize = 300 * 1024 * 1024;
+
+/// How this copy runs: "installer" (NSIS leaves uninstall.exe next to the binary), "portable" or "macos".
+#[tauri::command]
+pub fn install_kind() -> String {
+    if cfg!(target_os = "macos") {
+        return "macos".into();
+    }
+    let installed = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists()))
+        .unwrap_or(false);
+    if installed { "installer" } else { "portable" }.into()
+}
+
+/// Downloads the installer (.exe) or disk image (.dmg) of a newer release and starts it. On Windows
+/// the app quits so the installer can replace it; on macOS the image is opened in Finder.
+#[tauri::command]
+pub async fn install_update(app: AppHandle, state: State<'_, NativeState>, url: String) -> AppResult<()> {
+    if !url.starts_with(RELEASE_PREFIX) || url.contains("..") || url.contains('?') {
+        return Err(AppError::Other("Nur Release-Dateien von UniManager sind erlaubt".into()));
+    }
+    let filename = safe_filename(url.rsplit('/').next().unwrap_or("UniManager-Update"));
+    let client = Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(900))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            let ok = attempt.url().scheme() == "https"
+                && attempt
+                    .url()
+                    .host_str()
+                    .is_some_and(|h| h == "github.com" || h.ends_with(".githubusercontent.com"));
+            if ok && attempt.previous().len() < 6 {
+                attempt.follow()
+            } else {
+                attempt.error("Weiterleitung blockiert")
+            }
+        }))
+        .build()?;
+    let bytes = client.get(&url).send().await?.error_for_status()?.bytes().await?;
+    if bytes.len() > MAX_UPDATE_BYTES {
+        return Err(AppError::Other("Update-Datei ist unerwartet groß".into()));
+    }
+    let dir = state.data_dir.join("updates");
+    std::fs::create_dir_all(&dir)?;
+    let target = dir.join(&filename);
+    std::fs::write(&target, &bytes)?;
+    if cfg!(windows) {
+        std::process::Command::new(&target).spawn()?;
+        app.exit(0);
+        return Ok(());
+    }
+    app.opener()
+        .open_path(target.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Other(format!("Update konnte nicht geöffnet werden: {e}")))
+}

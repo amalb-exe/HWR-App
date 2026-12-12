@@ -18,6 +18,7 @@ import { fmtRelative } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
 import ChangesSheet from "./ChangesSheet";
+import UpdateBanner from "./UpdateBanner";
 import { cx, useSheetDrag } from "./ui";
 
 export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "sam" | "settings";
@@ -155,6 +156,7 @@ export default function Layout({
           onScroll={keepLeft}
           className="scroll-area touch-pan-y min-w-0 flex-1 overflow-x-hidden pb-28 pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
         >
+          <UpdateBanner />
           {children}
         </main>
         <nav className="glass-strong pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-900/5 dark:border-white/5">
@@ -252,6 +254,7 @@ export default function Layout({
       <main ref={mainRef} onScroll={keepLeft} className="scroll-area min-w-0 flex-1 overflow-x-hidden px-6 py-6 lg:px-10">
         <div className="mx-auto max-w-5xl">
           <h1 className="mb-5 text-2xl font-semibold tracking-tight">{current?.label}</h1>
+          <UpdateBanner />
           {children}
         </div>
       </main>

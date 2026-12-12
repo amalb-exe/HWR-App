@@ -45,6 +45,8 @@ pub fn run() {
             native::open_bytes,
             native::fetch_public_ics,
             native::video_search_page,
+            native::install_kind,
+            native::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("UniManager konnte nicht gestartet werden");
