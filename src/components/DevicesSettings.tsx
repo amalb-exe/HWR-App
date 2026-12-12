@@ -1,6 +1,7 @@
 import { Laptop, Loader2, Monitor, RefreshCw, Smartphone, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { DeviceInfo } from "../core/deviceSync";
+import { settingEntries } from "../core/sync";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime, fmtRelative } from "../lib/format";
 import { useNow } from "../lib/platform";
@@ -67,7 +68,10 @@ export default function DevicesSettings({ onSelfRevoked }: { onSelfRevoked: () =
       const applied = await api.devices.syncNow();
       await refresh();
       await reload();
-      showToast(applied.length ? `${applied.length} Einstellung(en) von anderen Geräten übernommen` : "Alles auf dem neuesten Stand");
+      showToast(
+        applied.length ? `${applied.length} Änderung(en) von anderen Geräten übernommen` : "Alles auf dem neuesten Stand",
+        settingEntries(applied, Math.floor(Date.now() / 1000)),
+      );
     } catch (e) {
       setError(errorMessage(e));
     } finally {

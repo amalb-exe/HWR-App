@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeviceRevokedError } from "../core/deviceSync";
 import { SyncBusyError } from "../core/sync";
-import type { Course, FileItem, LectureView, Settings, SyncProgress, SyncReport, Task } from "../core/types";
+import type { ChangeEntry, Course, FileItem, LectureView, Settings, SyncProgress, SyncReport, Task } from "../core/types";
 import { api, errorMessage } from "./api";
 import { autoTriageEnabled, mailsNeedingAi, pruneMailMeta, runAiTriage } from "./inbox";
 import { applyTheme, IS_WEB } from "./platform";
@@ -15,12 +15,21 @@ interface DataContextValue {
   report: SyncReport | null;
   syncing: boolean;
   progress: SyncProgress | null;
-  toast: string | null;
-  showToast: (msg: string) => void;
+  toast: ToastState | null;
+  /** Pauses (true) or resumes (false) the auto-dismiss of the current toast. */
+  holdToast: (hold: boolean) => void;
+  dismissToast: () => void;
+  showToast: (msg: string, details?: ChangeEntry[] | null) => void;
   reload: () => Promise<void>;
   sync: () => Promise<void>;
   updateSetting: (key: string, value: string) => Promise<void>;
   replaceFile: (file: FileItem) => void;
+}
+
+export interface ToastState {
+  msg: string;
+  details: ChangeEntry[] | null;
+  id: number;
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
@@ -51,14 +60,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [report, setReport] = useState<SyncReport | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [progress, setProgress] = useState<SyncProgress | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const syncingRef = useRef(false);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, details?: ChangeEntry[] | null) => {
+    setToast({ msg, details: details && details.length ? details : null, id: Date.now() });
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 4500);
+    toastTimer.current = window.setTimeout(() => setToast(null), details && details.length ? 7000 : 4500);
+  }, []);
+  const holdToast = useCallback((hold: boolean) => {
+    window.clearTimeout(toastTimer.current);
+    if (!hold) toastTimer.current = window.setTimeout(() => setToast(null), 3000);
+  }, []);
+  const dismissToast = useCallback(() => {
+    window.clearTimeout(toastTimer.current);
+    setToast(null);
   }, []);
 
   const reload = useCallback(async () => {
@@ -96,7 +113,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const r = await api.syncNow({ onProgress: setProgress });
       setReport(r);
       if (r.errors.length > 0) showToast(r.errors[0]);
-      else if (r.changes.length > 0) showToast(`${r.changes.length} Änderung(en) übernommen`);
+      else if (r.changes.length > 0) showToast(`${r.changes.length} Änderung(en) übernommen`, r.entries ?? null);
       void autoTriage();
     } catch (e) {
       if (e instanceof DeviceRevokedError) {
@@ -190,8 +207,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [intervalMin, sync]);
 
   const value = useMemo(
-    () => ({ lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, reload, sync, updateSetting, replaceFile }),
-    [lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, reload, sync, updateSetting, replaceFile],
+    () => ({ lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, holdToast, dismissToast, reload, sync, updateSetting, replaceFile }),
+    [lectures, tasks, files, courses, settings, report, syncing, progress, toast, showToast, holdToast, dismissToast, reload, sync, updateSetting, replaceFile],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

@@ -187,8 +187,14 @@ export async function forgetRegistration(): Promise<void> {
 
 // ------------------------------------------------------------------ exchange
 
-/** Pushes local changes and applies newer remote ones. Returns the keys that changed locally. */
-export async function exchange(): Promise<string[]> {
+export interface AppliedSetting {
+  key: string;
+  before: string | null;
+  after: string | null;
+}
+
+/** Pushes local changes and applies newer remote ones. Returns what changed locally. */
+export async function exchange(): Promise<AppliedSetting[]> {
   if (!(await isRegistered())) return [];
   const m = await meta();
   const pushedTs = Number((await getSetting("sync_pushed_ts")) ?? 0);
@@ -201,14 +207,15 @@ export async function exchange(): Promise<string[]> {
   const since = Number((await getSetting("sync_rev")) ?? 0);
   const res = await call<{ rev: number; changes: Record<string, { v: string | null; ts: number }> }>("POST", "/api/sync/exchange", { since, changes });
 
-  const applied: string[] = [];
+  const applied: AppliedSetting[] = [];
   for (const [key, entry] of Object.entries(res.changes)) {
     if (!SYNC_KEY_SET.has(key)) continue;
     if ((m[key] ?? 0) >= entry.ts) continue;
+    const before = await getSetting(key);
     if (entry.v == null) await deleteSetting(key);
     else await setSetting(key, entry.v);
     m[key] = entry.ts;
-    applied.push(key);
+    applied.push({ key, before, after: entry.v });
   }
   await setSetting("sync_meta", JSON.stringify(m));
   await setSetting("sync_rev", String(res.rev));

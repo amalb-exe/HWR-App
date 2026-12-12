@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { fmtRelative } from "../lib/format";
 import { useCompactLayout, useNow } from "../lib/platform";
 import { useData } from "../lib/store";
+import ChangesSheet from "./ChangesSheet";
 import { cx } from "./ui";
 
 export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "settings";
@@ -61,6 +62,35 @@ function SyncButton({ compact }: { compact: boolean }) {
   );
 }
 
+/** Toast; with change details it is tappable ("Details ›") and pauses while touched or hovered. */
+function ToastBar({ compact }: { compact: boolean }) {
+  const { toast, holdToast, dismissToast } = useData();
+  const [details, setDetails] = useState<NonNullable<typeof toast>["details"]>(null);
+  return (
+    <>
+      {toast && (
+        <div className={cx("fixed z-50 flex", compact ? "inset-x-4 bottom-24 justify-center" : "bottom-6 right-6")}>
+          <button
+            key={toast.id}
+            onPointerEnter={() => holdToast(true)}
+            onPointerLeave={() => holdToast(false)}
+            onPointerDown={() => holdToast(true)}
+            onClick={() => {
+              if (toast.details) setDetails(toast.details);
+              dismissToast();
+            }}
+            className="glass-strong animate-fade-up flex max-w-md items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-sm shadow-lg"
+          >
+            <span className="min-w-0">{toast.msg}</span>
+            {toast.details && <span className="shrink-0 text-xs font-semibold text-blue-600 dark:text-blue-400">Details ›</span>}
+          </button>
+        </div>
+      )}
+      <ChangesSheet entries={details} onClose={() => setDetails(null)} />
+    </>
+  );
+}
+
 export default function Layout({
   view,
   onNavigate,
@@ -79,7 +109,7 @@ export default function Layout({
   const keepLeft = () => {
     if (mainRef.current && mainRef.current.scrollLeft !== 0) mainRef.current.scrollLeft = 0;
   };
-  const { toast, syncing, progress } = useData();
+  const { syncing, progress } = useData();
   const [moreOpen, setMoreOpen] = useState(false);
   const current = NAV.find((n) => n.id === view);
 
@@ -167,11 +197,7 @@ export default function Layout({
             </div>
           </div>
         )}
-        {toast && (
-          <div className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center">
-            <div className="glass-strong animate-fade-up rounded-2xl px-4 py-2.5 text-sm shadow-lg">{toast}</div>
-          </div>
-        )}
+        <ToastBar compact />
       </div>
     );
   }
@@ -213,11 +239,7 @@ export default function Layout({
           {children}
         </div>
       </main>
-      {toast && (
-        <div className="pointer-events-none fixed bottom-6 right-6 z-50">
-          <div className="glass-strong animate-fade-up max-w-md rounded-2xl px-4 py-3 text-sm shadow-lg">{toast}</div>
-        </div>
-      )}
+      <ToastBar compact={false} />
     </div>
   );
 }

@@ -107,6 +107,17 @@ export interface FileItem {
   access: "ws" | "web";
 }
 
+/** One concrete change taken over by a sync (shown in the "Änderungen übernommen" details). */
+export interface ChangeEntry {
+  kind: "neu" | "geändert" | "entfernt";
+  area: string;
+  title: string;
+  before?: string | null;
+  after?: string | null;
+  source: string;
+  at: number;
+}
+
 export interface SyncReport {
   startedTs: number;
   finishedTs: number;
@@ -117,6 +128,8 @@ export interface SyncReport {
   overrideCount: number;
   timetableSource: string | null;
   changes: string[];
+  /** Structured version of `changes` (newer syncs only). */
+  entries?: ChangeEntry[];
   warnings: string[];
   errors: string[];
 }

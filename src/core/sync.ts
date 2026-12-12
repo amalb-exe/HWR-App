@@ -7,14 +7,14 @@ import { publishFeed } from "./feed";
 import { generateIcs } from "./ics";
 import { notify } from "./notify";
 import { buildViews, computeOverrides, overrideLabel } from "./overrides";
-import { DeviceRevokedError, exchange } from "./deviceSync";
+import { DeviceRevokedError, exchange, type AppliedSetting } from "./deviceSync";
 import { calendarExtras, fetchMoodleCalendar } from "./moodleCalendar";
 import { moodleSnapshot } from "./scrapers/moodle";
 import { oxRecent } from "./scrapers/oxMail";
 import { fetchTimetable } from "./scrapers/timetable";
 import { session } from "./session";
 import { transport } from "./transport";
-import type { Lecture, LectureView, MailItem, SyncProgress, SyncReport, Task } from "./types";
+import type { ChangeEntry, Lecture, LectureView, MailItem, SyncProgress, SyncReport, Task } from "./types";
 import { berlinDateKey, fmtBerlin, nowTs } from "./util";
 
 export const MAIL_WINDOW_DAYS = 30;
@@ -35,10 +35,20 @@ export async function lectureViews(): Promise<LectureView[]> {
   return buildViews(lectures, overrides, mails);
 }
 
-export function diffLectures(old: Lecture[], next: Lecture[], now: number): string[] {
+/** Structured timetable diff (new, removed, moved, room, cancelled, online). */
+export function diffLectureEntries(old: Lecture[], next: Lecture[], now: number): ChangeEntry[] {
   const oldMap = new Map(old.filter((l) => l.endTs >= now).map((l) => [l.uid, l]));
   const newMap = new Map(next.filter((l) => l.endTs >= now).map((l) => [l.uid, l]));
-  const changes: string[] = [];
+  const out: ChangeEntry[] = [];
+  const entry = (kind: ChangeEntry["kind"], title: string, before?: string | null, after?: string | null): ChangeEntry => ({
+    kind,
+    area: "Stundenplan",
+    title,
+    before: before ?? null,
+    after: after ?? null,
+    source: "Kalender (.ics)",
+    at: now,
+  });
   const added = [...newMap.values()].filter((l) => !oldMap.has(l.uid)).sort((a, b) => a.startTs - b.startTs);
   const removed = [...oldMap.values()].filter((l) => !newMap.has(l.uid)).sort((a, b) => a.startTs - b.startTs);
 
@@ -49,20 +59,69 @@ export function diffLectures(old: Lecture[], next: Lecture[], now: number): stri
     const partner = added.find((a) => !usedAdded.has(a.uid) && a.title === r.title && berlinDateKey(a.startTs) === day);
     if (partner) {
       usedAdded.add(partner.uid);
-      changes.push(`${r.title}: Zeit geändert ${fmtBerlin(r.startTs)} → ${fmtBerlin(partner.startTs)}`);
+      out.push(entry("geändert", `${r.title}: Zeit`, fmtBerlin(r.startTs), fmtBerlin(partner.startTs)));
     } else {
-      changes.push(`Entfernt: ${r.title} (${fmtBerlin(r.startTs)})`);
+      out.push(entry("entfernt", r.title, fmtBerlin(r.startTs), null));
     }
   }
-  for (const a of added) if (!usedAdded.has(a.uid)) changes.push(`Neu: ${a.title} (${fmtBerlin(a.startTs)})`);
+  for (const a of added) if (!usedAdded.has(a.uid)) out.push(entry("neu", a.title, null, `${fmtBerlin(a.startTs)}${a.room ? ` · ${a.room}` : ""}`));
   for (const [uid, n] of newMap) {
     const o = oldMap.get(uid);
     if (!o) continue;
-    if (o.room !== n.room && n.room) changes.push(`${n.title} (${fmtBerlin(n.startTs)}): Raum ${o.room} → ${n.room}`);
-    if (!o.cancelled && n.cancelled) changes.push(`${n.title} (${fmtBerlin(n.startTs)}) entfällt laut Stundenplan`);
-    if (!o.online && n.online) changes.push(`${n.title} (${fmtBerlin(n.startTs)}) ist jetzt online`);
+    if (o.room !== n.room && n.room) out.push(entry("geändert", `${n.title} (${fmtBerlin(n.startTs)}): Raum`, o.room || "–", n.room));
+    if (!o.cancelled && n.cancelled) out.push(entry("geändert", `${n.title} (${fmtBerlin(n.startTs)})`, "findet statt", "entfällt"));
+    if (!o.online && n.online) out.push(entry("geändert", `${n.title} (${fmtBerlin(n.startTs)})`, "Präsenz", "online"));
   }
-  return changes;
+  return out;
+}
+
+/** One-line text of a change (notifications, report.changes). */
+export function entryText(e: ChangeEntry): string {
+  if (e.kind === "neu") return `Neu: ${e.title}${e.after ? ` (${e.after})` : ""}`;
+  if (e.kind === "entfernt") return `Entfernt: ${e.title}${e.before ? ` (${e.before})` : ""}`;
+  return `${e.title}: ${e.before ?? "–"} → ${e.after ?? "–"}`;
+}
+
+export function diffLectures(old: Lecture[], next: Lecture[], now: number): string[] {
+  return diffLectureEntries(old, next, now).map(entryText);
+}
+
+const SETTING_LABELS: Record<string, string> = {
+  timetable_ics_url: "Stundenplan-Link",
+  timetable_ics_data: "Stundenplan-Datei",
+  timetable_ics_name: "Stundenplan-Dateiname",
+  timetable_label: "Stundenplan-Name",
+  timetable_filter: "Kursfilter",
+  moodle_calendar_url: "Moodle-Kalender",
+  alarm_rules: "Wecker",
+  sync_interval_min: "Sync-Intervall",
+  mail_source: "E-Mail-Quelle",
+  moodle_only_current: "Nur aktuelle Kurse",
+  notify_enabled: "Mitteilungen",
+  theme: "Erscheinungsbild",
+  ai_mode: "KI-Modus",
+  ai_model: "KI-Modell",
+  ai_auto: "Automatische Mail-Einordnung",
+  mail_triage: "Postfach-Einordnungen",
+  docs_mode: "Dokumente-Ansicht",
+  doc_org: "Dokument-Ordner",
+  doc_topics_ai: "KI-Themen",
+  study_plans: "Lernpläne",
+};
+/** Short readable value; long/structured values are only summarised (never secrets – those are not synced). */
+const summarise = (v: string | null) => (v == null || v === "" ? "–" : v.length > 60 || /^[[{]/.test(v) ? "(aktualisiert)" : v);
+
+/** Settings taken over from other devices as change entries. */
+export function settingEntries(applied: AppliedSetting[], at: number): ChangeEntry[] {
+  return applied.map((a) => ({
+    kind: a.before == null ? ("neu" as const) : a.after == null ? ("entfernt" as const) : ("geändert" as const),
+    area: "Einstellungen",
+    title: SETTING_LABELS[a.key] ?? a.key,
+    before: summarise(a.before),
+    after: summarise(a.after),
+    source: "Anderes Gerät (Geräte-Sync)",
+    at,
+  }));
 }
 
 async function notifyBatch(title: string, messages: string[], summary: (n: number) => string): Promise<void> {
@@ -96,11 +155,13 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     warnings: [],
     errors: [],
   };
+  const entries: ChangeEntry[] = [];
 
   // -------------------------------------------------------------- other devices (pull + push)
   try {
     const applied = await exchange();
     if (applied.length) report.changes.push(`Von deinen anderen Geräten übernommen: ${applied.length} Einstellung(en)`);
+    entries.push(...settingEntries(applied, now));
   } catch (e) {
     if (e instanceof DeviceRevokedError) throw e;
     report.warnings.push(`Geräte-Sync: ${errText(e)}`);
@@ -124,7 +185,9 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     } else if (result.lectures.length === 0) {
       report.warnings.push("Stundenplan: Keine Termine gefunden – Cache bleibt erhalten.");
     } else {
-      timetableChanges = diffLectures(oldLectures, result.lectures, now);
+      const diff = diffLectureEntries(oldLectures, result.lectures, now);
+      entries.push(...diff);
+      timetableChanges = diff.map(entryText);
       await db.transaction("rw", db.lectures, async () => {
         await db.lectures.clear();
         await db.lectures.bulkPut(result.lectures);
@@ -149,6 +212,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     for (const t of snap.tasks) {
       if (!oldTaskIds.has(t.id) && !t.submitted && (t.dueTs == null || t.dueTs > now)) {
         newTasks.push(t.dueTs != null ? `${t.name} (${t.courseName}) – fällig ${fmtBerlin(t.dueTs)}` : `${t.name} (${t.courseName})`);
+        entries.push({ kind: "neu", area: "Aufgaben", title: t.name, after: t.dueTs != null ? `fällig ${fmtBerlin(t.dueTs)}` : t.courseName, source: `Moodle · ${t.courseName}`, at: now });
       }
     }
     const complete = new Set(snap.completeCourses);
@@ -174,7 +238,11 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
       await db.mails.where("source").equals("moodle").delete();
       await db.mails.bulkPut(snap.announcements);
     });
-    for (const f of snap.files) if (!oldFiles.has(f.id)) newFiles.push([f.courseName, f.filename]);
+    for (const f of snap.files) {
+      if (oldFiles.has(f.id)) continue;
+      newFiles.push([f.courseName, f.filename]);
+      entries.push({ kind: "neu", area: "Dokumente", title: f.filename, after: f.section || null, source: `Moodle · ${f.courseName}`, at: now });
+    }
     report.taskCount = snap.tasks.length;
     report.fileCount = snap.files.length;
   } catch (e) {
@@ -192,7 +260,10 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
         await db.tasks.bulkPut(extras);
       });
       for (const t of extras) {
-        if (!oldTaskIds.has(t.id) && t.dueTs != null && t.dueTs > now) newTasks.push(`${t.name} – ${fmtBerlin(t.dueTs)}`);
+        if (!oldTaskIds.has(t.id) && t.dueTs != null && t.dueTs > now) {
+          newTasks.push(`${t.name} – ${fmtBerlin(t.dueTs)}`);
+          entries.push({ kind: "neu", area: "Aufgaben", title: t.name, after: `fällig ${fmtBerlin(t.dueTs)}`, source: "Moodle-Kalender", at: now });
+        }
       }
       report.taskCount += extras.length;
     }
@@ -250,6 +321,15 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
     if (!l || l.endTs < now) continue;
     const source = mailMap.get(o.mailId)?.source ?? "ox";
     overrideMsgs.push(`${overrideLabel(o.kind, source)}: ${l.title} (${fmtBerlin(l.startTs)})${o.newRoom ? ` → ${o.newRoom}` : ""}`);
+    entries.push({
+      kind: "geändert",
+      area: "Stundenplan",
+      title: `${l.title} (${fmtBerlin(l.startTs)})`,
+      before: o.kind === "room" ? l.room || "–" : "laut Stundenplan",
+      after: `${overrideLabel(o.kind, source)}${o.newRoom ? ` · ${o.newRoom}` : ""}`,
+      source: source === "moodle" ? "Moodle-Ankündigung" : "E-Mail",
+      at: now,
+    });
   }
 
   // -------------------------------------------------------------- notifications
@@ -257,6 +337,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
   for (const [course, name] of newFiles) byCourse.set(course, [...(byCourse.get(course) ?? []), name]);
   const fileMsgs = [...byCourse].map(([course, names]) => (names.length === 1 ? `${names[0]} – ${course}` : `${names.length} neue Dateien in ${course}`));
   report.changes.push(...timetableChanges, ...overrideMsgs, ...newTasks.map((t) => `Neue Aufgabe: ${t}`), ...fileMsgs.map((m) => `Neue Datei: ${m}`));
+  report.entries = entries;
 
   if (shouldNotify) {
     await notifyBatch("Stundenplan geändert", timetableChanges, (n) => `${n} Änderungen im Stundenplan`);
