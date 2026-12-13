@@ -456,7 +456,13 @@ pub async fn install_update(app: AppHandle, state: State<'_, NativeState>, url: 
     let target = dir.join(&filename);
     std::fs::write(&target, &bytes)?;
     if cfg!(windows) {
-        std::process::Command::new(&target).spawn()?;
+        // Tauri NSIS installer: /P = passive (progress bar only, no clicks), /R = start the app
+        // again afterwards, /UPDATE = update an existing installation.
+        let mut cmd = std::process::Command::new(&target);
+        if filename.to_lowercase().ends_with("-setup.exe") {
+            cmd.args(["/P", "/R", "/UPDATE"]);
+        }
+        cmd.spawn()?;
         app.exit(0);
         return Ok(());
     }

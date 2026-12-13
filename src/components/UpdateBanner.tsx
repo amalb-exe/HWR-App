@@ -31,7 +31,20 @@ export default function UpdateBanner() {
     window.addEventListener(UPDATE_EVENT, shown);
     if (!CAN_SELF_UPDATE) return () => window.removeEventListener(UPDATE_EVENT, shown);
     let alive = true;
-    const run = () => void checkForUpdate().then((u) => alive && u && setUpdate(u), () => undefined);
+    const run = () =>
+      void checkForUpdate().then((u) => {
+        if (!alive || !u) return;
+        setUpdate(u);
+        // Installed Windows app: download in the background, install silently, restart.
+        if (u.kind === "installer" && u.asset && localStorage.getItem("auto_update") !== "0") {
+          setBusy(true);
+          showToast(`Version ${u.version} wird installiert – die HWR App startet gleich neu`);
+          installUpdate(u).catch((e) => {
+            setBusy(false);
+            showToast(`Update fehlgeschlagen: ${errorMessage(e)}`);
+          });
+        }
+      }, () => undefined);
     const first = window.setTimeout(run, 10_000);
     const timer = window.setInterval(run, 6 * 3600_000);
     return () => {
