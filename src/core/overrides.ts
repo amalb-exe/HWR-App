@@ -8,18 +8,7 @@
 // 4. Resolve: per lecture the newest message wins.
 
 import type { Lecture, LectureOverride, LectureView, MailItem, OverrideKind } from "./types";
-import {
-  addDaysKey,
-  berlinDateKey,
-  berlinTs,
-  collapse,
-  dateKey,
-  findMeetingUrl,
-  inferYear,
-  monthFromName,
-  stableId,
-  weekdayOfKey,
-} from "./util";
+import { addDaysKey, berlinDateKey, berlinTs, collapse, dateKey, inferYear, monthFromName, stableId, weekdayOfKey, findMeeting, meetingProvider } from "./util";
 
 const CANCEL_RE =
   /(entf[äa]llt|entfallen|f[äa]llt\s+(?:\S+\s+){0,3}aus\b|ausfallen|abgesagt|absagen|findet\s+(?:\S+\s+){0,3}nicht\s+statt|keine\s+(?:vorlesung|veranstaltung|lehrveranstaltung|sitzung|übung|uebung|präsenz)|is\s+cancell?ed|cancell?ation)/i;
@@ -51,6 +40,7 @@ interface Signal {
   kind: OverrideKind;
   room: string | null;
   meetingUrl: string | null;
+  accessCode: string | null;
   snippet: string;
 }
 
@@ -98,7 +88,9 @@ function sentenceAround(text: string, pos: number): string {
 }
 
 export function classify(text: string): Signal | null {
-  const meetingUrl = findMeetingUrl(text);
+  const meeting = findMeeting(text);
+  const meetingUrl = meeting?.url ?? null;
+  const accessCode = meeting?.accessCode ?? null;
   const cancel = CANCEL_RE.exec(text);
   const moved = MOVED_RE.exec(text);
   const room = ROOM_CHANGE_RE.exec(text);
@@ -112,10 +104,14 @@ export function classify(text: string): Signal | null {
   else if (moved) [kind, match] = ["moved", moved];
   else if (room) [kind, match] = ["room", room];
   else if (online) [kind, match] = ["online", online];
-  else return null;
+  else if (meeting) {
+    // A meeting link (+ code) without a status change: only provides the link.
+    const pos = Math.max(0, text.indexOf(meeting.url));
+    return { kind: "link", room: null, meetingUrl, accessCode, snippet: sentenceAround(text, pos) };
+  } else return null;
 
   const newRoom = kind === "room" || kind === "moved" ? (ROOM_VALUE_RE.exec(text)?.[1] ?? null) : null;
-  return { kind, room: newRoom ? collapse(newRoom) : null, meetingUrl, snippet: sentenceAround(text, match.index) };
+  return { kind, room: newRoom ? collapse(newRoom) : null, meetingUrl, accessCode, snippet: sentenceAround(text, match.index) };
 }
 
 const WEEKDAYS: Record<string, number> = { montag: 0, dienstag: 1, mittwoch: 2, donnerstag: 3, freitag: 4, samstag: 5 };
@@ -235,6 +231,7 @@ export function computeOverrides(lectures: Lecture[], mails: MailItem[]): Lectur
           kind: signal.kind,
           newRoom: signal.room,
           meetingUrl: signal.meetingUrl,
+          accessCode: signal.accessCode,
           mailId: mail.id,
           snippet: signal.snippet,
           receivedTs: mail.receivedTs,
@@ -245,6 +242,43 @@ export function computeOverrides(lectures: Lecture[], mails: MailItem[]): Lectur
   return [...best.values()].sort((a, b) => a.receivedTs - b.receivedTs);
 }
 
+/** Standing meeting links from Moodle courses → all coming lectures of the matching module. */
+export function moodleLinkOverrides(
+  lectures: Lecture[],
+  links: Array<{ courseName: string; title: string; url: string; accessCode: string | null }>,
+  now: number,
+): LectureOverride[] {
+  const out: LectureOverride[] = [];
+  const byTitle = new Map<string, Lecture[]>();
+  for (const l of lectures) if (l.endTs >= now - 86_400) byTitle.set(l.title, [...(byTitle.get(l.title) ?? []), l]);
+  for (const [title, ls] of byTitle) {
+    const tk = tokens(title);
+    if (tk.length === 0) continue;
+    let best: { s: number; link: (typeof links)[number] } | null = null;
+    for (const link of links) {
+      const hay = `${link.courseName} ${link.title}`.toLowerCase();
+      const hits = tk.filter((t) => hay.includes(t)).length;
+      // Direct HWR BBB/Teams links beat Moodle activity pages (which need a Moodle login).
+      const s = hits + (meetingProvider(link.url) !== "other" && !link.url.includes("moodle") ? 0.5 : 0);
+      if (hits >= Math.max(1, Math.ceil(tk.length * 0.5)) && (!best || s > best.s)) best = { s, link };
+    }
+    if (!best) continue;
+    for (const l of ls)
+      out.push({
+        id: stableId([l.uid, "link", best.link.url]),
+        lectureUid: l.uid,
+        kind: "link",
+        newRoom: null,
+        meetingUrl: best.link.url,
+        accessCode: best.link.accessCode,
+        mailId: `moodle:${best.link.courseName}`,
+        snippet: `${best.link.courseName} › ${best.link.title}`,
+        receivedTs: 0,
+      });
+  }
+  return out;
+}
+
 export function overrideLabel(kind: OverrideKind, source: string): string {
   switch (kind) {
     case "cancelled":
@@ -253,6 +287,8 @@ export function overrideLabel(kind: OverrideKind, source: string): string {
       return "Verschoben";
     case "room":
       return "Raumänderung";
+    case "link":
+      return source === "moodle" ? "Meeting-Link (Moodle)" : "Meeting-Link (E-Mail)";
     default:
       return source === "moodle" ? "Online (laut Moodle)" : "Online (laut E-Mail)";
   }
@@ -261,16 +297,27 @@ export function overrideLabel(kind: OverrideKind, source: string): string {
 /** Merges timetable rows with their newest override. */
 export function buildViews(lectures: Lecture[], overrides: LectureOverride[], mails: MailItem[]): LectureView[] {
   const mailMap = new Map(mails.map((m) => [m.id, m]));
+  // Status (cancelled/moved/room/online) and meeting link are resolved separately, so a newer
+  // mail that only shares the link doesn't hide an older cancellation.
   const byLecture = new Map<string, LectureOverride>();
+  const linkBy = new Map<string, LectureOverride>();
   for (const o of overrides) {
-    const ex = byLecture.get(o.lectureUid);
-    if (!ex || ex.receivedTs < o.receivedTs) byLecture.set(o.lectureUid, o);
+    if (o.kind !== "link") {
+      const ex = byLecture.get(o.lectureUid);
+      if (!ex || ex.receivedTs < o.receivedTs) byLecture.set(o.lectureUid, o);
+    }
+    if (o.meetingUrl) {
+      const ex = linkBy.get(o.lectureUid);
+      if (!ex || ex.receivedTs < o.receivedTs) linkBy.set(o.lectureUid, o);
+    }
   }
   return lectures
     .slice()
     .sort((a, b) => a.startTs - b.startTs)
     .map((l) => {
       const o = byLecture.get(l.uid) ?? null;
+      const link = linkBy.get(l.uid) ?? null;
+      const meetingLink = link?.meetingUrl ?? l.meetingUrl;
       const mail = o ? mailMap.get(o.mailId) : undefined;
       const source = mail?.source ?? "ox";
       return {
@@ -279,7 +326,9 @@ export function buildViews(lectures: Lecture[], overrides: LectureOverride[], ma
         effectiveOnline: o?.kind === "online" ? true : o?.kind === "room" ? false : l.online,
         effectiveCancelled: l.cancelled || o?.kind === "cancelled",
         moved: o?.kind === "moved",
-        meetingLink: o?.meetingUrl ?? l.meetingUrl,
+        meetingLink,
+        meetingProvider: meetingLink ? meetingProvider(meetingLink) : null,
+        accessCode: (link ? link.accessCode : l.accessCode) ?? null,
         overrideInfo: o
           ? {
               kind: o.kind,

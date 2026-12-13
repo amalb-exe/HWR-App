@@ -259,6 +259,28 @@ export function isMeetingUrl(url: string): boolean {
   return MEETING_HOSTS.some((h) => u.includes(h));
 }
 
+const BBB_RE = /https?:\/\/meet\.hwr-berlin\.de\/(?:rooms|b)\/[^\s<"']+/i;
+const TEAMS_RE = /https?:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s<"']+/i;
+const CODE_RE = /(?:Zugangscode|Zugangs-Code|Access\s*code|Passwort|Kennwort|Passcode|Code|PIN)\s*[:\-]?\s*([A-Za-z0-9_-]{4,32})/i;
+
+export function meetingProvider(url: string): "bbb" | "teams" | "other" {
+  const u = url.toLowerCase();
+  if (u.includes("meet.hwr-berlin.de") || u.includes("bigbluebutton") || u.includes("bbb") || u.includes("/rooms/")) return "bbb";
+  if (u.includes("teams.microsoft.com") || u.includes("teams.live.com")) return "teams";
+  return "other";
+}
+
+/** Meeting link (HWR BigBlueButton and Teams first) plus an access code/PIN written near it. */
+export function findMeeting(text: string): { url: string; provider: "bbb" | "teams" | "other"; accessCode: string | null } | null {
+  const m = BBB_RE.exec(text) ?? TEAMS_RE.exec(text);
+  const url = m ? m[0].replace(/[.,;:!?)\]]+$/, "") : findMeetingUrl(text);
+  if (!url) return null;
+  const at = Math.max(0, text.indexOf(url));
+  const near = text.slice(Math.max(0, at - 200), at + url.length + 250).replace(url, " ");
+  const code = CODE_RE.exec(near)?.[1] ?? null;
+  return { url, provider: meetingProvider(url), accessCode: code && !/^(ist|lautet|und|f[üu]r)$/i.test(code) ? code : null };
+}
+
 export function findMeetingUrl(text: string): string | null {
   return findUrls(text).find(isMeetingUrl) ?? null;
 }

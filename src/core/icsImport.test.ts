@@ -69,6 +69,8 @@ const view = (uid: string, start: number, extra: Partial<LectureView> = {}): Lec
   effectiveCancelled: false,
   moved: false,
   meetingLink: null,
+  meetingProvider: null,
+  accessCode: null,
   overrideInfo: null,
   ...extra,
 });

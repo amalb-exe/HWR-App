@@ -3,7 +3,7 @@ import { fmtCountdown, fmtShortDate, fmtTime } from "../lib/format";
 import { openUrl } from "../lib/open";
 import { useNow } from "../lib/platform";
 import type { LectureView } from "../core/types";
-import { meetingLabel } from "./LectureCard";
+import { AccessCodeBadge, meetingLabel } from "./LectureCard";
 import { nextLecture } from "./QuickJoin";
 import { Button } from "./ui";
 
@@ -64,6 +64,7 @@ export default function NextLectureTimer({ lectures, onOpen }: { lectures: Lectu
             <Video className="h-4 w-4" /> {meetingLabel(next.meetingLink)}
           </Button>
         )}
+        {next.meetingLink && next.accessCode && <AccessCodeBadge code={next.accessCode} className="border-white/30 bg-white/15 text-white dark:text-white" />}
       </div>
       {running && (
         <div className="h-1 w-full bg-white/20">

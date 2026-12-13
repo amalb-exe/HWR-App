@@ -6,7 +6,7 @@ import { db, getSetting, setSetting, settingFlag } from "./db";
 import { publishFeed } from "./feed";
 import { generateIcs } from "./ics";
 import { notify } from "./notify";
-import { buildViews, computeOverrides, overrideLabel } from "./overrides";
+import { buildViews, computeOverrides, moodleLinkOverrides, overrideLabel } from "./overrides";
 import { DeviceRevokedError, exchange, type AppliedSetting } from "./deviceSync";
 import { calendarExtras, fetchMoodleCalendar } from "./moodleCalendar";
 import { moodleSnapshot } from "./scrapers/moodle";
@@ -213,6 +213,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
   try {
     const snap = await moodleSnapshot(settingFlag(await getSetting("moodle_only_current"), true), since, (m) => progress("moodle", m));
     report.warnings.push(...snap.warnings);
+    if (snap.meetingLinks.length || snap.completeCourses.length) await setSetting("moodle_meeting_links", JSON.stringify(snap.meetingLinks));
     for (const t of snap.tasks) {
       if (!oldTaskIds.has(t.id) && !t.submitted && (t.dueTs == null || t.dueTs > now)) {
         newTasks.push(t.dueTs != null ? `${t.name} (${t.courseName}) – fällig ${fmtBerlin(t.dueTs)}` : `${t.name} (${t.courseName})`);
@@ -309,7 +310,13 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
   progress("overrides", "E-Mails werden mit dem Stundenplan abgeglichen …");
   const oldKeys = new Set((await db.overrides.toArray()).map((o) => `${o.lectureUid}|${o.kind}`));
   const recentMails = await db.mails.where("receivedTs").aboveOrEqual(since).toArray();
-  const computed = computeOverrides(lectures, recentMails);
+  let moodleLinks: Parameters<typeof moodleLinkOverrides>[1] = [];
+  try {
+    moodleLinks = JSON.parse((await getSetting("moodle_meeting_links")) ?? "[]");
+  } catch {
+    /* ignore broken cache */
+  }
+  const computed = [...moodleLinkOverrides(lectures, moodleLinks, now), ...computeOverrides(lectures, recentMails)];
   await db.transaction("rw", db.overrides, async () => {
     await db.overrides.clear();
     await db.overrides.bulkPut(computed);
@@ -320,7 +327,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
   const mailMap = new Map(recentMails.map((m) => [m.id, m]));
   const overrideMsgs: string[] = [];
   for (const o of computed) {
-    if (oldKeys.has(`${o.lectureUid}|${o.kind}`)) continue;
+    if (o.kind === "link" || oldKeys.has(`${o.lectureUid}|${o.kind}`)) continue;
     const l = lectureMap.get(o.lectureUid);
     if (!l || l.endTs < now) continue;
     const source = mailMap.get(o.mailId)?.source ?? "ox";

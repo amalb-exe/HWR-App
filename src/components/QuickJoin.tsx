@@ -2,7 +2,7 @@ import { openUrl } from "../lib/open";
 import { Clock, Mail, MapPin, Video } from "lucide-react";
 import { fmtDuration, fmtShortDate, fmtTime } from "../lib/format";
 import type { LectureView, OverrideInfo } from "../core/types";
-import { meetingLabel, overrideTone } from "./LectureCard";
+import { AccessCodeBadge, meetingLabel, overrideTone } from "./LectureCard";
 import { Badge, Button } from "./ui";
 
 /** Picks the running lecture, otherwise the next upcoming one that takes place. */
@@ -49,7 +49,9 @@ export default function QuickJoin({
             <Video className="h-4 w-4" />
             {meetingLabel(next.meetingLink)}
           </Button>
-        ) : next.effectiveOnline ? (
+        ) : null}
+        {next.meetingLink && next.accessCode && <AccessCodeBadge code={next.accessCode} className="border-white/30 bg-white/15 text-white dark:text-white" />}
+        {next.meetingLink ? null : next.effectiveOnline ? (
           <span className="rounded-xl bg-white/15 px-3 py-2 text-sm font-medium">Online – Link folgt per Mail/Moodle</span>
         ) : (
           <span className="flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-sm font-medium">

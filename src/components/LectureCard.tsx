@@ -1,5 +1,5 @@
 import { openUrl } from "../lib/open";
-import { ChevronDown, Mail, MapPin, MonitorPlay, User, Video } from "lucide-react";
+import { Check, ChevronDown, Copy, Mail, MapPin, MonitorPlay, User, Video } from "lucide-react";
 import { useState } from "react";
 import { fmtTime } from "../lib/format";
 import type { LectureView, OverrideInfo } from "../core/types";
@@ -25,6 +25,30 @@ export function meetingLabel(url: string): string {
   if (u.includes("webex")) return "Webex beitreten";
   if (u.includes("bbb") || u.includes("bigbluebutton") || u.includes("/b/") || u.includes("/rooms/")) return "BBB beitreten";
   return "Meeting beitreten";
+}
+
+/** Access code/PIN of a meeting – copied with one tap. */
+export function AccessCodeBadge({ code, className }: { code: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      title="Zugangscode kopieren"
+      onClick={(e) => {
+        e.stopPropagation();
+        void navigator.clipboard?.writeText(code).then(() => {
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-lg border border-slate-900/10 bg-white/60 px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-700 dark:border-white/15 dark:bg-white/10 dark:text-neutral-200",
+        className,
+      )}
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? "Kopiert" : `Code: ${code}`}
+    </button>
+  );
 }
 
 export default function LectureCard({
@@ -114,10 +138,13 @@ export default function LectureCard({
             )}
           </div>
           {lecture.meetingLink && !lecture.effectiveCancelled && (
-            <Button variant="primary" className="mt-3" onClick={() => openUrl(lecture.meetingLink!)}>
-              <Video className="h-4 w-4" />
-              {meetingLabel(lecture.meetingLink)}
-            </Button>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button variant="primary" onClick={() => openUrl(lecture.meetingLink!)}>
+                <Video className="h-4 w-4" />
+                {meetingLabel(lecture.meetingLink)}
+              </Button>
+              {lecture.accessCode && <AccessCodeBadge code={lecture.accessCode} />}
+            </div>
           )}
           {(lecture.info || o?.snippet) && (
             <button

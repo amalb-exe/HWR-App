@@ -9,7 +9,8 @@ export interface AuthStatus {
   mailOk: boolean | null;
 }
 
-export type OverrideKind = "cancelled" | "moved" | "room" | "online";
+export type OverrideKind = "cancelled" | "moved" | "room" | "online" | "link";
+export type MeetingProvider = "bbb" | "teams" | "other";
 export type MailSource = "ox" | "imap" | "moodle";
 
 export interface Lecture {
@@ -25,6 +26,8 @@ export interface Lecture {
   cancelled: boolean;
   info: string;
   meetingUrl: string | null;
+  /** Access code/PIN found next to the meeting link. */
+  accessCode?: string | null;
 }
 
 export interface LectureOverride {
@@ -33,6 +36,7 @@ export interface LectureOverride {
   kind: OverrideKind;
   newRoom: string | null;
   meetingUrl: string | null;
+  accessCode?: string | null;
   mailId: string;
   snippet: string;
   receivedTs: number;
@@ -56,6 +60,8 @@ export interface LectureView extends Lecture {
   effectiveCancelled: boolean;
   moved: boolean;
   meetingLink: string | null;
+  meetingProvider: MeetingProvider | null;
+  accessCode: string | null;
   overrideInfo: OverrideInfo | null;
 }
 

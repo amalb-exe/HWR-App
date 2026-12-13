@@ -7,7 +7,7 @@ import { parseIcs } from "../ics";
 import { session } from "../session";
 import { isAllowedHost, transport } from "../transport";
 import type { Lecture } from "../types";
-import { collapse, findMeetingUrl, isMeetingUrl, stableId } from "../util";
+import { collapse, findMeeting, findMeetingUrl, isMeetingUrl, stableId } from "../util";
 
 export interface TimetableConfig {
   /** Auto-synced feed; takes precedence over `icsData`. */
@@ -61,6 +61,7 @@ export function lecturesFromIcs(text: string, filter: string[] = []): Lecture[] 
         cancelled: ev.cancelled || CANCEL_MARK_RE.test(ev.summary),
         info: ev.description.slice(0, 1500),
         meetingUrl,
+        accessCode: meetingUrl ? (findMeeting(all)?.accessCode ?? null) : null,
       };
     })
     .filter((l) => !seen.has(l.uid) && seen.add(l.uid))

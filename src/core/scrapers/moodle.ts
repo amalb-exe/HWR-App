@@ -9,6 +9,7 @@ import { MOODLE_BASE, session, AuthError } from "../session";
 import { transport } from "../transport";
 import type { Course, FileItem, MailItem, Task } from "../types";
 import {
+  findMeeting,
   absolutize,
   collapse,
   extension,
@@ -33,6 +34,14 @@ export interface Activity {
   fileExt: string | null;
 }
 
+/** Meeting link found in a course (URL/BigBlueButton activity or a description text). */
+export interface MeetingRef {
+  courseName: string;
+  title: string;
+  url: string;
+  accessCode: string | null;
+}
+
 export interface MoodleSnapshot {
   courses: Course[];
   files: FileItem[];
@@ -41,6 +50,7 @@ export interface MoodleSnapshot {
   warnings: string[];
   /** Courses whose content was fetched completely (others keep their cached files). */
   completeCourses: number[];
+  meetingLinks: MeetingRef[];
 }
 
 export class MoodleError extends Error {
@@ -252,13 +262,19 @@ export async function fetchCourses(access: Access, onlyCurrent: boolean): Promis
 
 // ------------------------------------------------------------------ contents
 
-async function courseContentsWs(course: Course): Promise<FileItem[]> {
+async function courseContentsWs(course: Course, links: MeetingRef[]): Promise<FileItem[]> {
   const sections: Json[] = (await wsCall("core_course_get_contents", { courseid: course.id })) ?? [];
   const files: FileItem[] = [];
   for (const section of sections) {
     const sectionName = plain(str(section.name)) || "Allgemein";
     for (const mod of (section.modules as Json[]) ?? []) {
       const modname = str(mod.modname);
+      const text = `${htmlToText(str(mod.description))}\n${modname === "url" ? str((mod.contents as Json[])?.[0]?.fileurl) : ""}`;
+      const found = findMeeting(text);
+      if (found) links.push({ courseName: course.fullname, title: plain(str(mod.name)), url: found.url, accessCode: found.accessCode });
+      else if (modname === "bigbluebuttonbn" && str(mod.url)) {
+        links.push({ courseName: course.fullname, title: plain(str(mod.name)), url: str(mod.url), accessCode: findMeeting(`x ${text}`)?.accessCode ?? null });
+      }
       if (!["resource", "folder", "page", "label"].includes(modname)) continue;
       const cmid = num(mod.id) ?? 0;
       const moduleName = plain(str(mod.name));
@@ -505,13 +521,13 @@ async function announcements(access: Access, courses: Course[], sinceTs: number)
 export async function moodleSnapshot(onlyCurrent: boolean, sinceTs: number, progress: (msg: string) => void): Promise<MoodleSnapshot> {
   const access = await moodleAccess();
   const courses = await fetchCourses(access, onlyCurrent);
-  const snap: MoodleSnapshot = { courses, files: [], tasks: [], announcements: [], warnings: [], completeCourses: [] };
+  const snap: MoodleSnapshot = { courses, files: [], tasks: [], announcements: [], warnings: [], completeCourses: [], meetingLinks: [] };
 
   for (const [i, course] of courses.entries()) {
     progress(`Kurs ${i + 1}/${courses.length}: ${course.fullname}`);
     try {
       if (access === "ws") {
-        snap.files.push(...(await courseContentsWs(course)));
+        snap.files.push(...(await courseContentsWs(course, snap.meetingLinks)));
       } else {
         const { files, activities } = await courseContentsWeb(course);
         snap.files.push(...files);
