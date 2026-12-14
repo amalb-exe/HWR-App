@@ -1,3 +1,4 @@
+import { openUrl } from "../lib/open";
 import {
   BookOpenCheck,
   CalendarDays,
@@ -95,6 +96,28 @@ function ToastBar({ compact }: { compact: boolean }) {
   );
 }
 
+const GITHUB = "https://github.com/philipptiendatnguyen";
+
+/** Subtle developer credit at the end of the scrollable content (not fixed). */
+function DevCredit() {
+  return (
+    <p className="pointer-events-none mt-10 text-center text-[11px] lowercase text-slate-500/60 dark:text-neutral-400/50">
+      <a
+        href={GITHUB}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => {
+          e.preventDefault();
+          void openUrl(GITHUB);
+        }}
+        className="pointer-events-auto hover:underline"
+      >
+        built by philipp tien dat nguyen · github
+      </a>
+    </p>
+  );
+}
+
 export default function Layout({
   view,
   onNavigate,
@@ -154,10 +177,11 @@ export default function Layout({
         <main
           ref={mainRef}
           onScroll={keepLeft}
-          className="scroll-area touch-pan-y min-w-0 flex-1 overflow-x-hidden pb-28 pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+          className="scroll-area touch-pan-y min-w-0 flex-1 overflow-x-hidden pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
         >
           <UpdateBanner />
           {children}
+          <DevCredit />
         </main>
         <nav className="glass-strong pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-900/5 dark:border-white/5">
           <div className="mx-auto flex max-w-lg justify-around px-2 pt-1.5">
@@ -256,6 +280,7 @@ export default function Layout({
           <h1 className="mb-5 text-2xl font-semibold tracking-tight">{current?.label}</h1>
           <UpdateBanner />
           {children}
+          <DevCredit />
         </div>
       </main>
       <ToastBar compact={false} />
