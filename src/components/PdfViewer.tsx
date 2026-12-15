@@ -6,7 +6,7 @@ import { pdfjs } from "../lib/docText";
  * PDF rendered page by page onto canvases with PDF.js – works where <iframe> shows nothing
  * (iOS Safari/WKWebView, Android WebView). Pages render lazily when scrolled into view.
  */
-export default function PdfViewer({ blob }: { blob: Blob }) {
+export default function PdfViewer({ blob, page: target }: { blob: Blob; page?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -56,9 +56,24 @@ export default function PdfViewer({ blob }: { blob: Blob }) {
       (entries) => entries.forEach((e) => e.isIntersecting && void render(e.target as HTMLCanvasElement)),
       { root, rootMargin: "600px 0px" },
     );
-    root.querySelectorAll("canvas").forEach((c) => io.observe(c));
-    return () => io.disconnect();
-  }, [pages]);
+    const canvases = root.querySelectorAll<HTMLCanvasElement>("canvas");
+    let alive = true;
+    void (async () => {
+      // Reserve page heights first so jumping to a page (search hit) lands on it.
+      const doc = docRef.current;
+      if (doc && target && target > 1) {
+        const vp = (await doc.getPage(1)).getViewport({ scale: 1 });
+        const h = Math.floor((Math.max(200, root.clientWidth - 2) / vp.width) * vp.height);
+        canvases.forEach((c) => (c.style.height = `${h}px`));
+        canvases[Math.min(target, canvases.length) - 1]?.scrollIntoView({ block: "start" });
+      }
+      if (alive) canvases.forEach((c) => io.observe(c));
+    })();
+    return () => {
+      alive = false;
+      io.disconnect();
+    };
+  }, [pages, target]);
 
   if (error) return <div className="p-4 text-sm text-red-600">PDF konnte nicht angezeigt werden: {error}</div>;
   return (

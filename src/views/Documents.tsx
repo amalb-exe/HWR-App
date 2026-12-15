@@ -33,7 +33,7 @@ import type { DocTextRow } from "../core/db";
 import type { FileItem } from "../core/types";
 import { api, errorMessage } from "../lib/api";
 import PdfViewer from "../components/PdfViewer";
-import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis } from "../lib/docText";
+import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis, searchPages } from "../lib/docText";
 import {
   autoTopics,
   createAiTopics,
@@ -122,7 +122,7 @@ function FilePreview({
   onExport,
   onOpenExternal,
 }: {
-  preview: { file: FileItem; url: string; blob: Blob } | null;
+  preview: { file: FileItem; url: string; blob: Blob; page?: number } | null;
   onClose: () => void;
   onExport: (f: FileItem) => void;
   onOpenExternal: (f: FileItem) => void;
@@ -141,9 +141,9 @@ function FilePreview({
         <div className="min-h-0 flex-1">
           {kind === "pdf" ? (
             pdfViaCanvas ? (
-              <PdfViewer blob={blob} />
+              <PdfViewer blob={blob} page={preview.page} />
             ) : (
-              <iframe src={src} title={file.filename} className="h-full w-full rounded-xl border-0 bg-white" />
+              <iframe key={preview.page} src={preview.page ? `${src}#page=${preview.page}` : src} title={file.filename} className="h-full w-full rounded-xl border-0 bg-white" />
             )
           ) : kind === "image" ? (
             <div className="flex h-full items-center justify-center overflow-auto">
@@ -284,7 +284,7 @@ export default function Documents() {
   const [course, setCourse] = useState<number | "all">("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  const [preview, setPreview] = useState<{ file: FileItem; url: string; blob: Blob } | null>(null);
+  const [preview, setPreview] = useState<{ file: FileItem; url: string; blob: Blob; page?: number } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [texts, setTexts] = useState<Map<string, DocTextRow>>(new Map());
@@ -400,6 +400,53 @@ export default function Documents() {
       api.files().then((all) => all.forEach(replaceFile));
     }
   }
+
+  /** All files of a module as single files (no ZIP). */
+  async function exportEach(ids: string[], name: string) {
+    if (ids.length === 0) return;
+    try {
+      setExportProgress({ done: 0, total: ids.length });
+      const r = await api.exportEach(ids, name, (done, total) => setExportProgress({ done, total }));
+      if (r) showToast(`${r.saved} Datei(en) gespeichert – ${r.where}${r.failed.length ? ` (${r.failed.length} fehlgeschlagen)` : ""}`);
+    } catch (e) {
+      showToast(errorMessage(e));
+    } finally {
+      setExportProgress(null);
+      api.files().then((all) => all.forEach(replaceFile));
+    }
+  }
+
+  /** Offline course package: every file kept locally + page text index for the full-text search. */
+  async function offlineCourse(courseId: number, courseFiles: FileItem[]) {
+    const missing = courseFiles.filter((f) => !f.cachedTs);
+    const size = missing.reduce((s, f) => s + f.size, 0);
+    if (missing.length && !window.confirm(`${missing.length} Datei(en)${size ? ` (${fmtSize(size)})` : ""} werden heruntergeladen und offline gespeichert. Fortfahren?`)) return;
+    const index = courseFiles.filter((f) => extractKind(f) && !texts.get(f.id)?.pageTexts);
+    const total = missing.length + index.length;
+    setAnalysis({ courseId, done: 0, total, name: "" });
+    try {
+      for (const [i, f] of missing.entries()) {
+        setAnalysis({ courseId, done: i, total, name: f.filename });
+        try {
+          replaceFile(await api.downloadFile(f.id));
+        } catch {
+          /* counted below */
+        }
+      }
+      await analyzeFiles(index, (done, _t, name) => setAnalysis({ courseId, done: missing.length + done, total, name }));
+      setTexts(await loadDocTexts());
+      const all = await api.files();
+      all.forEach(replaceFile);
+      const left = all.filter((f) => f.courseId === courseId && !f.cachedTs).length;
+      showToast(left ? `${left} Datei(en) konnten nicht gespeichert werden` : "Kurs ist offline verfügbar – Inhalte durchsuchbar");
+    } catch (e) {
+      showToast(errorMessage(e));
+    } finally {
+      setAnalysis(null);
+    }
+  }
+
+  const pageHits = useMemo(() => (query.trim().length >= 3 ? searchPages(texts, query.trim()) : []), [texts, query]);
 
   // ---------------------------------------------------------------- analysis & AI
 
@@ -597,6 +644,29 @@ export default function Documents() {
         </div>
       )}
 
+      {pageHits.length > 0 && (
+        <Card className="mt-3 divide-y divide-slate-900/5 dark:divide-white/5">
+          <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Treffer im Text</div>
+          {pageHits.map((h) => {
+            const f = fileMapAll.get(h.fileId);
+            if (!f) return null;
+            return (
+              <button
+                key={`${h.fileId}:${h.page}`}
+                className="block w-full px-4 py-2.5 text-left hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                onClick={() => withFile(f, async () => setPreview({ ...(await api.fileObjectUrl(f.id)), page: h.page }))}
+              >
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  <span className="min-w-0 truncate">{f.filename}</span>
+                  <Badge tone="blue">S. {h.page}</Badge>
+                </div>
+                <div className="line-clamp-2 text-xs text-slate-500 dark:text-neutral-400">{h.snippet}</div>
+              </button>
+            );
+          })}
+        </Card>
+      )}
+
       {byCourse.length === 0 && (
         <Card className="mt-4">
           <EmptyState icon={<Search className="h-8 w-8" />} title="Keine Treffer" text="Versuche einen anderen Suchbegriff." />
@@ -694,6 +764,17 @@ export default function Documents() {
                 >
                   {allSelected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
                 </button>
+                <Button
+                  variant="ghost"
+                  onClick={() => offlineCourse(courseId, c.all)}
+                  disabled={!!analysis}
+                  title={c.all.every((f) => f.cachedTs) ? "Offline gespeichert – Inhalte aktualisieren" : "Ganzen Kurs offline speichern"}
+                >
+                  {c.all.every((f) => f.cachedTs) ? <HardDriveDownload className="h-4 w-4 text-green-600" /> : <CloudDownload className="h-4 w-4" />}
+                </Button>
+                <Button variant="ghost" onClick={() => exportEach(ids, c.name)} disabled={!!exportProgress} title="Alle Dateien einzeln herunterladen (ohne ZIP)">
+                  <Download className="h-4 w-4" />
+                </Button>
                 <Button variant="ghost" onClick={() => exportZip(ids, c.name)} disabled={!!exportProgress} title="Kurs als ZIP">
                   <Archive className="h-4 w-4" />
                   <span className="hidden sm:inline">ZIP</span>

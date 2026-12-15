@@ -21,7 +21,7 @@ import {
   type DeviceInfo,
 } from "../core/deviceSync";
 import { deleteWebFeed, feedUrl, publishFeed } from "../core/feed";
-import { buildZip, ensureCached, openWithSystem, removeCached, saveBlob, type SaveResult } from "../core/files";
+import { buildZip, ensureCached, openWithSystem, removeCached, saveBlob, saveEach, type SaveResult } from "../core/files";
 import { generateIcs } from "../core/ics";
 import { analyzeIcs, labelFromUrl, normalizeIcsUrl, type IcsAnalysis } from "../core/icsImport";
 import { calendarTasks, normalizeCalendarUrl } from "../core/moodleCalendar";
@@ -131,6 +131,7 @@ export const api = {
     const { file, blob } = await ensureCached(id);
     return saveBlob(blob, file.filename);
   },
+  exportEach: saveEach,
   exportZip: async (ids: string[], name: string, onProgress: (done: number, total: number) => void): Promise<{ result: SaveResult | null; failed: string[] }> => {
     const { blob, failed } = await buildZip(ids, onProgress);
     const result = await saveBlob(blob, name.toLowerCase().endsWith(".zip") ? name : `${name}.zip`, "ZIP-Archiv");

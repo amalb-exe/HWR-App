@@ -40,6 +40,8 @@ export interface DocTextRow {
   headings: string[];
   excerpt: string;
   pages: number;
+  /** Text per page/slide for the full-text search (missing in rows from older versions). */
+  pageTexts?: string[];
   extractedAt: number;
   error: string | null;
 }

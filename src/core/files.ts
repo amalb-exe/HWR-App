@@ -135,6 +135,56 @@ export async function saveBlob(blob: Blob, filename: string, filterName?: string
   return { path: null, message: `„${name}“ wird heruntergeladen` };
 }
 
+/**
+ * Saves files one by one (no ZIP): desktop asks once for a folder, the mobile apps write to
+ * "Dateien › HWR App › <folder>", the browser starts one download per file.
+ */
+export async function saveEach(
+  ids: string[],
+  folder: string,
+  onProgress: (done: number, total: number) => void,
+): Promise<{ saved: number; failed: string[]; where: string } | null> {
+  let dir: string | null = null;
+  const desktop = IS_TAURI && !["ios", "android"].includes((await nativePlatform()) ?? "");
+  if (desktop) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ directory: true, title: `Zielordner für ${ids.length} Datei(en)` });
+    if (!picked || Array.isArray(picked)) return null;
+    dir = picked;
+  }
+  const failed: string[] = [];
+  let saved = 0;
+  for (const [i, id] of ids.entries()) {
+    onProgress(i, ids.length);
+    try {
+      const { file, blob } = await ensureCached(id);
+      const name = sanitizeFilename(file.filename);
+      if (dir) {
+        const sep = dir.includes("\\") ? "\\" : "/";
+        await invoke<string>("save_bytes", new Uint8Array(await blob.arrayBuffer()), {
+          headers: { "x-filename": encodeURIComponent(name), "x-path": encodeURIComponent(`${dir}${sep}${name}`) },
+        });
+      } else if (IS_CAPACITOR) {
+        const { Directory, Filesystem } = await import("@capacitor/filesystem");
+        await Filesystem.writeFile({
+          path: `HWR App/${sanitizeFilename(folder).slice(0, 80)}/${name}`,
+          data: await blobToBase64(blob),
+          directory: Directory.Documents,
+          recursive: true,
+        });
+      } else {
+        await saveBlob(blob, name);
+        await new Promise((r) => setTimeout(r, 400)); // browsers drop downloads started too quickly
+      }
+      saved++;
+    } catch {
+      failed.push(id);
+    }
+  }
+  onProgress(ids.length, ids.length);
+  return { saved, failed, where: dir ?? (IS_CAPACITOR ? `Dateien › HWR App › ${folder}` : "Downloads") };
+}
+
 interface PageAnchor {
   href: string;
   download: string;

@@ -7,7 +7,8 @@ import { db, type DocTextRow } from "../core/db";
 import { ensureCached } from "../core/files";
 import type { FileItem } from "../core/types";
 
-const MAX_PDF_PAGES = 80;
+const MAX_PDF_PAGES = 300;
+const MAX_PAGE_TEXT = 4000;
 const MAX_HEADINGS = 60;
 const MAX_EXCERPT = 6000;
 
@@ -54,6 +55,8 @@ interface Extracted {
   headings: string[];
   text: string;
   pages: number;
+  /** Text per page/slide (full-text search). */
+  pageTexts?: string[];
 }
 
 // ------------------------------------------------------------------ PDF
@@ -93,6 +96,7 @@ async function extractPdf(blob: Blob): Promise<Extracted> {
       /* no outline */
     }
     let text = "";
+    const pageTexts: string[] = [];
     const pages = Math.min(doc.numPages, MAX_PDF_PAGES);
     for (let p = 1; p <= pages; p++) {
       const page = await doc.getPage(p);
@@ -107,10 +111,12 @@ async function extractPdf(blob: Blob): Promise<Extracted> {
         else if (run) break;
       }
       if (run) addHeading(headings, run);
-      if (text.length < MAX_EXCERPT) text += items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("") + "\n";
+      const pageText = items.map((it) => it.str + (it.hasEOL ? "\n" : " ")).join("");
+      pageTexts.push(collapse(pageText).slice(0, MAX_PAGE_TEXT));
+      if (text.length < MAX_EXCERPT) text += pageText + "\n";
       page.cleanup();
     }
-    return { title: title ?? headings[0] ?? null, headings, text, pages: doc.numPages };
+    return { title: title ?? headings[0] ?? null, headings, text, pages: doc.numPages, pageTexts };
   } finally {
     await task.destroy();
   }
@@ -130,6 +136,7 @@ async function extractPptx(blob: Blob): Promise<Extracted> {
     .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
     .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]));
   const headings: string[] = [];
+  const pageTexts: string[] = [];
   let text = "";
   for (const name of slides) {
     const xml = await zip.file(name)!.async("string");
@@ -137,9 +144,11 @@ async function extractPptx(blob: Blob): Promise<Extracted> {
     for (const shape of xml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g) ?? []) {
       if (/<p:ph\b[^>]*type="(title|ctrTitle)"/.test(shape)) addHeading(headings, texts(shape).join(" "));
     }
-    if (text.length < MAX_EXCERPT) text += `${texts(xml).join(" ")}\n`;
+    const slideText = texts(xml).join(" ");
+    pageTexts.push(collapse(slideText).slice(0, MAX_PAGE_TEXT));
+    if (text.length < MAX_EXCERPT) text += `${slideText}\n`;
   }
-  return { title: (await coreTitle(zip)) ?? headings[0] ?? null, headings, text, pages: slides.length };
+  return { title: (await coreTitle(zip)) ?? headings[0] ?? null, headings, text, pages: slides.length, pageTexts };
 }
 
 async function extractDocx(blob: Blob): Promise<Extracted> {
@@ -184,6 +193,23 @@ export async function loadDocTexts(): Promise<Map<string, DocTextRow>> {
   return new Map((await db.docText.toArray()).map((r) => [r.fileId, r]));
 }
 
+/** Full-text hits with page number (PDF pages, slides) for the document search. */
+export function searchPages(texts: Map<string, DocTextRow>, query: string, limit = 30): Array<{ fileId: string; page: number; snippet: string }> {
+  const terms = query.toLowerCase().split(/\s+/).filter((t) => t.length >= 3);
+  if (!terms.length) return [];
+  const out: Array<{ fileId: string; page: number; snippet: string }> = [];
+  for (const row of texts.values()) {
+    for (const [i, page] of (row.pageTexts ?? []).entries()) {
+      const lc = page.toLowerCase();
+      if (!terms.every((t) => lc.includes(t))) continue;
+      const at = lc.indexOf(terms[0]);
+      out.push({ fileId: row.fileId, page: i + 1, snippet: `${at > 60 ? "…" : ""}${page.slice(Math.max(0, at - 60), at + 120)}…` });
+      if (out.length >= limit) return out;
+    }
+  }
+  return out;
+}
+
 /** Files of a course that still need (re-)analysis. */
 export function needsAnalysis(files: FileItem[], texts: Map<string, DocTextRow>): FileItem[] {
   return files.filter((f) => {
@@ -212,6 +238,7 @@ export async function analyzeFiles(files: FileItem[], onProgress?: (done: number
         headings: x.headings,
         excerpt: collapse(x.text).slice(0, MAX_EXCERPT),
         pages: x.pages,
+        pageTexts: x.pageTexts ?? [collapse(x.text)],
         extractedAt: Date.now(),
         error: null,
       };
