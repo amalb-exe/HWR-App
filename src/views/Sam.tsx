@@ -1,3 +1,4 @@
+import GradeCalculator from "../components/GradeCalculator";
 import { ArrowDownUp, ChevronDown, ExternalLink, Filter, Globe, Landmark, Loader2, LogOut, Mail, RefreshCw, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import RichText from "../components/RichText";
@@ -222,6 +223,7 @@ function SamPageView({ page, onOpen, onLoad }: { page: SamPage; onOpen: (url: st
           )}
         </Card>
       ))}
+      <GradeCalculator tables={page.tables} />
       {page.tables.map((t, i) => (
         <SamTableView key={i} table={t} onOpen={onOpen} />
       ))}

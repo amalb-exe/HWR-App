@@ -64,6 +64,7 @@ const EDITABLE = new Set([
   "manual_lectures",
   "dual_mode",
   "bvg",
+  "sam_total_ects",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
