@@ -26,7 +26,12 @@ export function cleanText(s: string): string {
 /** HTML fragment → readable plain text (entities decoded, paragraph breaks kept). */
 export function htmlToText(html: string): string {
   if (!html) return "";
-  const withBreaks = html.replace(BLOCK_TAG_RE, (m) => `${m}\n`);
+  // Keep meeting links behind link texts like "Join" / "Teilnehmen" (Teams invitations).
+  const withLinks = html.replace(/<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (m, href: string, inner: string) => {
+    const url = unwrapSafeLinks(href.replace(/&amp;/g, "&"));
+    return isMeetingUrl(url) && !inner.replace(/&amp;/g, "&").includes(url) ? `${m} ${url.replace(/&/g, "&amp;")} ` : m;
+  });
+  const withBreaks = withLinks.replace(BLOCK_TAG_RE, (m) => `${m}\n`);
   return cleanText(parse(withBreaks, { comment: false }).text);
 }
 
@@ -259,9 +264,10 @@ export function isMeetingUrl(url: string): boolean {
   return MEETING_HOSTS.some((h) => u.includes(h));
 }
 
-const BBB_RE = /https?:\/\/meet\.hwr-berlin\.de\/(?:rooms|b)\/[^\s<"']+/i;
-const TEAMS_RE = /https?:\/\/teams\.microsoft\.com\/(?:l\/meetup-join|meet)\/[^\s<"']+/i;
-const CODE_RE = /(?:Zugangscode|Zugangs-Code|Access\s*code|Passwort|Kennwort|Passcode|Code|PIN)\s*[:\-]?\s*([A-Za-z0-9_-]{4,32})/i;
+const BBB_RE = /https?:\/\/meet\.hwr-berlin\.de\/(?:rooms|b)\/[^\s<>"']+/i;
+const TEAMS_RE = /https?:\/\/teams\.(?:microsoft|live)\.com\/(?:l\/meetup-join|meet)\/[^\s<>"']+/i;
+const SAFELINK_RE = /https?:\/\/[\w.-]*safelinks\.protection\.outlook\.com\/?\?[^\s<>"']+/gi;
+const CODE_RE = /(?:Zugangscode|Zugangs-Code|Access\s*code|Passwort|Kennwort|Kenncode|Passcode|Code|PIN)\s*[:\-]?\s*([A-Za-z0-9_-]{4,32})/i;
 
 export function meetingProvider(url: string): "bbb" | "teams" | "other" {
   const u = url.toLowerCase();
@@ -271,7 +277,19 @@ export function meetingProvider(url: string): "bbb" | "teams" | "other" {
 }
 
 /** Meeting link (HWR BigBlueButton and Teams first) plus an access code/PIN written near it. */
-export function findMeeting(text: string): { url: string; provider: "bbb" | "teams" | "other"; accessCode: string | null } | null {
+/** Outlook SafeLinks (…safelinks.protection.outlook.com/?url=…) → original URL. */
+export function unwrapSafeLinks(text: string): string {
+  return text.replace(SAFELINK_RE, (m) => {
+    try {
+      return new URL(m.replace(/&amp;/g, "&")).searchParams.get("url") ?? m;
+    } catch {
+      return m;
+    }
+  });
+}
+
+export function findMeeting(raw: string): { url: string; provider: "bbb" | "teams" | "other"; accessCode: string | null } | null {
+  const text = unwrapSafeLinks(raw);
   const m = BBB_RE.exec(text) ?? TEAMS_RE.exec(text);
   const url = m ? m[0].replace(/[.,;:!?)\]]+$/, "") : findMeetingUrl(text);
   if (!url) return null;

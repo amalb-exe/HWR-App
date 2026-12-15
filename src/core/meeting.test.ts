@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildViews, classify, moodleLinkOverrides } from "./overrides";
+import { buildViews, classify, computeOverrides, moodleLinkOverrides } from "./overrides";
 import type { Lecture, LectureOverride } from "./types";
-import { findMeeting } from "./util";
+import { findMeeting, htmlToText } from "./util";
 
 const L = (uid: string, title: string, start: number): Lecture => ({
   uid, title, lecturer: "Prof. Dr. Muster", room: "6B.2.01", startTs: start, endTs: start + 5400, online: false, cancelled: false, info: "", meetingUrl: null,
@@ -16,6 +16,24 @@ describe("meeting links", () => {
     expect(teams?.url).toBe("https://teams.microsoft.com/l/meetup-join/19%3ameeting_abc/0?context=x");
     expect(teams?.accessCode).toBe("Xy7kQ2");
     expect(findMeeting("kein Link hier")).toBeNull();
+  });
+
+  it("Teams join links from HTML anchors, SafeLinks and teams.live.com", () => {
+    const teams = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_xyz%40thread.v2/0?context=%7b%22Tid%22%3a%221%22%7d";
+    const safe = `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(teams)}&amp;data=05%7C02&amp;reserved=0`;
+    const body = htmlToText(`<p>Hi all,</p><p><a href="${safe}">Join the meeting now</a></p><p>Meeting-ID: 123 Kenncode: Ab12Cd</p>`);
+    expect(findMeeting(body)).toEqual({ url: teams, provider: "teams", accessCode: "Ab12Cd" });
+    expect(findMeeting(`Link: <https://teams.live.com/meet/9876?p=abc>`)?.url).toBe("https://teams.live.com/meet/9876?p=abc");
+  });
+
+  it("assigns a mail link via course alias and the mentioned time", () => {
+    const a = Date.UTC(2027, 0, 5, 8) / 1000; // Tue 09:00 Berlin
+    const b = Date.UTC(2027, 0, 5, 12, 30) / 1000; // 13:30
+    const lectures = [L("a", "Business English", a), L("b", "Business English", b), L("c", "Recht", b)];
+    const mail = { id: "m", source: "ox" as const, sender: "Smith, Jane", senderAddr: "jane@example.org", subject: "HWR English", receivedTs: a - 86400, url: null, courseName: null,
+      body: "Our HWR English class on 05.01. at 13:30 takes place in Teams: https://teams.microsoft.com/meet/123456?p=xyz" };
+    const ovs = computeOverrides(lectures, [mail]);
+    expect(ovs.map((o) => [o.lectureUid, o.meetingUrl])).toEqual([["b", "https://teams.microsoft.com/meet/123456?p=xyz"]]);
   });
 
   it("a link-only mail provides the link without changing the status", () => {

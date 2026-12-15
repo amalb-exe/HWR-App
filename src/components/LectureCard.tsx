@@ -145,7 +145,13 @@ export default function LectureCard({
           </div>
           {lecture.meetingLink && !lecture.effectiveCancelled && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button variant="primary" onClick={() => openUrl(lecture.meetingLink!)}>
+              <Button
+                variant="primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void openUrl(lecture.meetingLink!);
+                }}
+              >
                 <Video className="h-4 w-4" />
                 {meetingLabel(lecture.meetingLink)}
               </Button>

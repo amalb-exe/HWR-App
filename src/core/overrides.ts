@@ -54,6 +54,16 @@ interface Module {
 interface Targets {
   dates: string[];
   permanent: boolean;
+  /** Clock times mentioned ([h, min]) – pick the matching lecture when a module meets twice a day. */
+  times?: Array<[number, number]>;
+}
+
+/** Course names that mean the same module (HWR English ↔ Business English). */
+const ALIASES = [["hwr english", "business english", "wirtschaftsenglisch"]];
+
+export function withAliases(lc: string): string {
+  const extra = ALIASES.filter((g) => g.some((a) => lc.includes(a))).flat();
+  return extra.length ? `${lc} ${extra.join(" ")}` : lc;
 }
 
 export function tokens(s: string): string[] {
@@ -153,7 +163,8 @@ function targets(textLc: string, receivedTs: number): Targets {
   // Ignore dates in the past (e.g. quoted older messages).
   const yesterday = addDaysKey(received, -1);
   const unique = [...new Set(dates.filter((d) => d >= yesterday))].sort();
-  return { dates: unique, permanent: PERMANENT_RE.test(text) };
+  const times = [...text.matchAll(TIME_RE)].map((m): [number, number] => [+m[1], +(m[2] ?? m[3] ?? 0)]);
+  return { dates: unique, permanent: PERMANENT_RE.test(text), times };
 }
 
 function score(m: Module, mail: MailItem, textLc: string): number {
@@ -187,7 +198,11 @@ function selectLectures(m: Module, t: Targets, receivedTs: number): Lecture[] {
     const from = Math.max(fromDate ?? notBefore, notBefore);
     return m.lectures.filter((l) => l.startTs >= from);
   }
-  if (t.dates.length) return m.lectures.filter((l) => t.dates.includes(berlinDateKey(l.startTs)));
+  if (t.dates.length) {
+    const onDay = m.lectures.filter((l) => t.dates.includes(berlinDateKey(l.startTs)));
+    const atTime = onDay.filter((l) => t.times?.some(([h, mi]) => berlinTs(berlinDateKey(l.startTs), h, mi) === l.startTs));
+    return atTime.length ? atTime : onDay;
+  }
   const next = m.lectures.find((l) => l.startTs >= notBefore && l.startTs <= receivedTs + 14 * 86_400);
   return next ? [next] : [];
 }
@@ -212,7 +227,7 @@ export function computeOverrides(lectures: Lecture[], mails: MailItem[]): Lectur
     const text = `${mail.subject}\n${mail.body}`;
     const signal = classify(text);
     if (!signal) continue;
-    const textLc = text.toLowerCase();
+    const textLc = withAliases(text.toLowerCase());
     const scored = modules
       .map((m) => ({ s: score(m, mail, textLc), m }))
       .filter((x) => x.s >= 2)
@@ -259,7 +274,7 @@ export interface MailEventSuggestion {
 /** Time/room change or replacement date in a mail ("morgen erst ab 10:30 in Raum 1.302") → timetable entry. */
 export function suggestFromMail(mail: MailItem, lectures: Lecture[], now = Date.now() / 1000): MailEventSuggestion | null {
   const text = `${mail.subject}\n${mail.body}`.replace(GREETING_RE, " ");
-  const textLc = text.toLowerCase();
+  const textLc = withAliases(text.toLowerCase());
   const times = [...text.matchAll(TIME_RE)];
   const roomM = ROOM_VALUE_RE.exec(text);
   const room = roomM ? collapse(roomM[1]) : null;
@@ -327,7 +342,7 @@ export function moodleLinkOverrides(
     if (tk.length === 0) continue;
     let best: { s: number; link: (typeof links)[number] } | null = null;
     for (const link of links) {
-      const hay = `${link.courseName} ${link.title}`.toLowerCase();
+      const hay = withAliases(`${link.courseName} ${link.title}`.toLowerCase());
       const hits = tk.filter((t) => hay.includes(t)).length;
       // Direct HWR BBB/Teams links beat Moodle activity pages (which need a Moodle login).
       const s = hits + (meetingProvider(link.url) !== "other" && !link.url.includes("moodle") ? 0.5 : 0);
