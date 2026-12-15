@@ -61,6 +61,7 @@ const EDITABLE = new Set([
   "doc_org",
   "doc_topics_ai",
   "study_plans",
+  "manual_lectures",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */

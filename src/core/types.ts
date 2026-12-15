@@ -158,3 +158,16 @@ export interface Exam {
 }
 
 export type Settings = Record<string, string>;
+
+/** Lecture created/changed by hand (e.g. "Im Stundenplan übernehmen" from a mail); synced as setting. */
+export interface ManualLecture {
+  uid: string;
+  /** Timetable lecture this entry replaces (moved/changed), or null for an extra date. */
+  replaces: string | null;
+  title: string;
+  lecturer: string;
+  room: string;
+  startTs: number;
+  endTs: number;
+  mailId: string | null;
+}

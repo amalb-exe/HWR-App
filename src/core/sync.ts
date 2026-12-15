@@ -15,7 +15,7 @@ import { oxRecent } from "./scrapers/oxMail";
 import { fetchTimetable } from "./scrapers/timetable";
 import { session } from "./session";
 import { transport } from "./transport";
-import type { ChangeEntry, Lecture, LectureView, MailItem, SyncProgress, SyncReport, Task } from "./types";
+import type { ChangeEntry, Lecture, LectureView, MailItem, ManualLecture, SyncProgress, SyncReport, Task } from "./types";
 import { berlinDateKey, collapse, fmtBerlin, nowTs } from "./util";
 
 export const MAIL_WINDOW_DAYS = 30;
@@ -33,7 +33,32 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function lectureViews(): Promise<LectureView[]> {
   const [lectures, overrides, mails] = await Promise.all([db.lectures.toArray(), db.overrides.toArray(), db.mails.toArray()]);
-  return buildViews(lectures, overrides, mails);
+  return buildViews(withManual(lectures, await getSetting("manual_lectures")), overrides, mails);
+}
+
+/** Timetable plus entries taken over by hand (they replace the lecture they were created for). */
+export function withManual(lectures: Lecture[], raw: string | null): Lecture[] {
+  let manual: ManualLecture[] = [];
+  try {
+    manual = raw ? (JSON.parse(raw) as ManualLecture[]) : [];
+  } catch {
+    return lectures;
+  }
+  if (!manual.length) return lectures;
+  const replaced = new Set(manual.map((m) => m.replaces).filter(Boolean));
+  const extra: Lecture[] = manual.map((m) => ({
+    uid: m.uid,
+    title: m.title,
+    lecturer: m.lecturer,
+    room: m.room,
+    startTs: m.startTs,
+    endTs: m.endTs,
+    online: false,
+    cancelled: false,
+    info: "Aus E-Mail in den Stundenplan übernommen",
+    meetingUrl: null,
+  }));
+  return [...lectures.filter((l) => !replaced.has(l.uid)), ...extra].sort((a, b) => a.startTs - b.startTs);
 }
 
 /** Structured timetable diff (new, removed, moved, room, cancelled, online). */

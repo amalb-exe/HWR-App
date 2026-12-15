@@ -32,6 +32,7 @@ export const SYNC_KEYS = [
   "sam_enabled",
   "sam_lang",
   "sam_username",
+  "manual_lectures",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 

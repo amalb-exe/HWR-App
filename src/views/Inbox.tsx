@@ -1,9 +1,11 @@
-import { ArrowDownToLine, ExternalLink, Inbox as InboxIcon, Loader2, Megaphone, RefreshCw, Search, Sparkles, Star, UserCheck, UserX } from "lucide-react";
+import { ArrowDownToLine, CalendarPlus, Check, ExternalLink, Inbox as InboxIcon, Loader2, Megaphone, RefreshCw, Search, Sparkles, Star, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MailBody from "../components/MailBody";
 import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type BadgeTone } from "../components/ui";
 import type { MailMetaRow } from "../core/db";
-import type { MailItem } from "../core/types";
+import { suggestFromMail } from "../core/overrides";
+import type { MailItem, ManualLecture } from "../core/types";
+import { findMeeting } from "../core/util";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime, fmtShortDate, fmtTime } from "../lib/format";
 import { buildInbox, loadMailMeta, mailHashes, parseOverrides, runAiTriage, withTriage, withoutSenderRule, type InboxItem } from "../lib/inbox";
@@ -109,8 +111,80 @@ function MailRow({
   );
 }
 
+type Pill = "alle" | "online" | "fristen" | "moodle";
+const PILLS: Array<[Pill, string]> = [
+  ["alle", "Alle"],
+  ["online", "Online-Links"],
+  ["fristen", "Prüfungen & Fristen"],
+  ["moodle", "Moodle"],
+];
+const PILL_TEST: Record<Exclude<Pill, "alle">, (i: InboxItem) => boolean> = {
+  online: (i) => findMeeting(`${i.mail.subject}\n${i.mail.body}`) != null,
+  fristen: (i) => i.category === "pruefung" || i.category === "frist",
+  moodle: (i) => i.mail.source === "moodle" || /moodle/i.test(i.mail.senderAddr),
+};
+
+/** "Im Stundenplan übernehmen": time/room change or replacement date from the mail. */
+function AdoptButton({
+  mail,
+  lectures,
+  raw,
+  onSave,
+}: {
+  mail: MailItem;
+  lectures: import("../core/types").Lecture[];
+  raw: string | undefined;
+  onSave: (list: ManualLecture[], msg: string) => Promise<void>;
+}) {
+  const list = useMemo<ManualLecture[]>(() => {
+    try {
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }, [raw]);
+  const taken = list.find((m) => m.mailId === mail.id);
+  // Suggest against the plain timetable: entries taken over earlier don't count as the base.
+  const sug = useMemo(() => (taken ? null : suggestFromMail(mail, lectures.filter((l) => !l.uid.startsWith("manual:")))), [mail, lectures, taken]);
+  if (taken)
+    return (
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-green-600/10 p-3 text-sm">
+        <Check className="h-4 w-4 text-green-600" /> Im Stundenplan übernommen: {taken.title}, {fmtDateTime(taken.startTs)}
+        {taken.room && ` · ${taken.room}`}
+        <Button className="ml-auto" onClick={() => void onSave(list.filter((m) => m !== taken), "Übernahme rückgängig gemacht")}>
+          Rückgängig
+        </Button>
+      </div>
+    );
+  if (!sug) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-blue-600/[0.06] p-3 text-sm">
+      <CalendarPlus className="h-4 w-4 text-blue-600" />
+      <span className="min-w-0 flex-1">
+        <b>{sug.title}</b> · {fmtDateTime(sug.startTs)}–{fmtTime(sug.endTs)}
+        {sug.room && ` · Raum ${sug.room}`}
+        {!sug.replaces && " (Ersatztermin)"}
+      </span>
+      <Button
+        variant="primary"
+        onClick={() =>
+          void onSave(
+            [...list.filter((m) => !sug.replaces || m.replaces !== sug.replaces), { uid: `manual:${mail.id}`, mailId: mail.id, ...sug }].map(
+              ({ summary: _s, ...m }: ManualLecture & { summary?: string }) => m,
+            ),
+            `Im Stundenplan übernommen: ${sug.title}`,
+          )
+        }
+      >
+        Im Stundenplan übernehmen
+      </Button>
+    </div>
+  );
+}
+
 export default function Inbox() {
-  const { lectures, settings, updateSetting, showToast, report, sync, syncing } = useData();
+  const { lectures, settings, updateSetting, showToast, report, sync, syncing, reload } = useData();
+  const [pill, setPill] = useState<Pill>("alle");
   const now = useNow();
   const [mails, setMails] = useState<MailItem[]>([]);
   const [meta, setMeta] = useState<Map<string, MailMetaRow>>(new Map());
@@ -149,12 +223,13 @@ export default function Inbox() {
   const visible = useMemo(() => {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     return items.filter((i) => {
-      if (terms.length === 0 && (tab === "important") !== i.important) return false;
+      if (pill !== "alle" && !PILL_TEST[pill](i)) return false;
+      if (terms.length === 0 && pill === "alle" && (tab === "important") !== i.important) return false;
       if (terms.length === 0) return true;
       const hay = `${i.mail.sender} ${i.mail.senderAddr} ${i.mail.subject} ${i.mail.body} ${i.tldr.join(" ")}`.toLowerCase();
       return terms.every((t) => hay.includes(t));
     });
-  }, [items, tab, query]);
+  }, [items, tab, query, pill]);
 
   const openItem = items.find((i) => i.mail.id === openId) ?? null;
   // Swipe left/right on the list switches between "Wichtig" and "Unwichtig".
@@ -231,6 +306,22 @@ export default function Inbox() {
         </div>
       </div>
 
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+        {PILLS.map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setPill(value)}
+            className={cx(
+              "shrink-0 rounded-full px-3 py-1 text-xs font-medium transition",
+              pill === value ? "bg-blue-600 text-white" : "bg-slate-900/5 text-slate-600 hover:bg-slate-900/10 dark:bg-white/10 dark:text-neutral-300",
+            )}
+          >
+            {label}
+            {value !== "alle" && <span className="ml-1 opacity-70">{items.filter(PILL_TEST[value]).length}</span>}
+          </button>
+        ))}
+      </div>
+
       {aiOn && (pendingAi.length > 0 || aiProgress) && (
         <Card className="flex flex-wrap items-center gap-3 p-3">
           <Sparkles className="h-5 w-5 text-purple-500" />
@@ -289,6 +380,16 @@ export default function Inbox() {
               </div>
             )}
             <MailBody mail={openItem.mail} />
+            <AdoptButton
+              mail={openItem.mail}
+              lectures={lectures}
+              raw={settings.manual_lectures}
+              onSave={async (list, msg) => {
+                await updateSetting("manual_lectures", list.length ? JSON.stringify(list) : "");
+                await reload();
+                showToast(msg);
+              }}
+            />
             <div className="text-xs text-slate-500">
               Eingeordnet als <b>{openItem.important ? "wichtig" : "unwichtig"}</b> ({BY_LABEL[openItem.by]}): {openItem.reason}
             </div>

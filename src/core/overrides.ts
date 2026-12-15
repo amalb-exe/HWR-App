@@ -19,7 +19,7 @@ const ONLINE_RE =
   /(\b(?:findet|finden|wird|werden|ist|sind|treffen\s+uns|statt)\b[^.\n]{0,60}\b(?:online|digital|virtuell|per\s+zoom|via\s+zoom|in\s+zoom|über\s+zoom|im\s+bbb|per\s+bbb|in\s+teams|per\s+teams|über\s+teams)\b|\b(?:online|digital)[- ]?(?:vorlesung|veranstaltung|sitzung|termin|lehre|seminar|übung|session|lecture)\b|\bzoom\b|\bbbb\b|bigbluebutton|webex|ms\s+teams|microsoft\s+teams|online\s+statt|digital\s+statt|als\s+videokonferenz)/i;
 // No lookbehind anywhere: iOS 15 WebKit does not support it.
 // Room keyword must stand alone ("Raumänderung" is not "Raum"); the value must not be glued to letters.
-const ROOM_VALUE_RE = /(?:^|[^\p{L}])(?:raum|räume|hörsaal|room)(?![\p{L}])[^\n]{0,30}?(?:^|[^\p{L}\d])(\d?[A-H]\s?\.?\s?\d{1,2}\.\d{1,3}[a-z]?|[A-H]\s?\d{3}[a-z]?)(?![\p{L}\d])/iu;
+const ROOM_VALUE_RE = /(?:^|[^\p{L}])(?:raum|räume|hörsaal|room)(?![\p{L}])[^\n]{0,30}?(?:^|[^\p{L}\d])(\d?[A-H]\s?\.?\s?\d{1,2}\.\d{1,3}[a-z]?|[A-H]\s?\d{3}[a-z]?|\d{1,2}\.\d{3}[a-z]?)(?![\p{L}\d])/iu;
 const DATE_RE = /\b(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2})\b)?/g;
 const NAMED_DATE_RE = /\b(\d{1,2})\.\s*(januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember)(?:\s+(\d{4}))?/gi;
 const RELATIVE_RE = /(?:^|[^\p{L}])(heute|morgen|übermorgen|uebermorgen)(?![\p{L}])/giu;
@@ -240,6 +240,77 @@ export function computeOverrides(lectures: Lecture[], mails: MailItem[]): Lectur
     }
   }
   return [...best.values()].sort((a, b) => a.receivedTs - b.receivedTs);
+}
+
+const TIME_RE = /(?:^|[^\d.:])([01]?\d|2[0-3])(?::([0-5]\d)|\.([0-5]\d)(?=\s*uhr)|\s*uhr)/gi;
+
+export interface MailEventSuggestion {
+  /** Lecture to update, or null for an extra/replacement date. */
+  replaces: string | null;
+  title: string;
+  lecturer: string;
+  room: string;
+  startTs: number;
+  endTs: number;
+  /** What changes, for the button label ("10:30 · Raum 1.302"). */
+  summary: string;
+}
+
+/** Time/room change or replacement date in a mail ("morgen erst ab 10:30 in Raum 1.302") → timetable entry. */
+export function suggestFromMail(mail: MailItem, lectures: Lecture[], now = Date.now() / 1000): MailEventSuggestion | null {
+  const text = `${mail.subject}\n${mail.body}`.replace(GREETING_RE, " ");
+  const textLc = text.toLowerCase();
+  const times = [...text.matchAll(TIME_RE)];
+  const roomM = ROOM_VALUE_RE.exec(text);
+  const room = roomM ? collapse(roomM[1]) : null;
+  if (!times.length && !room) return null;
+  if (CANCEL_RE.test(text) && !MOVED_RE.test(text)) return null;
+
+  const grouped = new Map<string, Module>();
+  for (const l of lectures) {
+    const key = collapse(l.title.toLowerCase());
+    const m = grouped.get(key) ?? { titleLc: key, tokens: tokens(l.title), surnames: [], lectures: [] };
+    grouped.set(key, m);
+    for (const s of surnames(l.lecturer)) if (!m.surnames.includes(s)) m.surnames.push(s);
+    m.lectures.push(l);
+  }
+  const best = [...grouped.values()].map((m) => ({ s: score(m, mail, textLc), m })).sort((a, b) => b.s - a.s)[0];
+  if (!best || best.s < 2) return null;
+  const mod = best.m;
+  mod.lectures.sort((a, b) => a.startTs - b.startTs);
+  const t = targets(textLc, mail.receivedTs);
+  // "verschoben/Ersatztermin": the new date is usually the later one mentioned.
+  const date = (MOVED_RE.test(text) ? t.dates[t.dates.length - 1] : t.dates[0]) ?? null;
+  const onDate = date ? mod.lectures.find((l) => berlinDateKey(l.startTs) === date) : null;
+  const base = onDate ?? (date ? null : selectLectures(mod, t, mail.receivedTs)[0]) ?? null;
+  const ref = base ?? mod.lectures[mod.lectures.length - 1];
+  const day = date ?? (base ? berlinDateKey(base.startTs) : null);
+  if (!day || !ref) return null;
+  const hm = (m: RegExpMatchArray) => [+m[1], +(m[2] ?? m[3] ?? 0)] as const;
+  const duration = ref.endTs - ref.startTs;
+  let startTs = base?.startTs ?? null;
+  let endTs = base?.endTs ?? null;
+  if (times.length) {
+    const [h, mi] = hm(times[0]);
+    startTs = berlinTs(day, h, mi);
+    const second = times[1];
+    const between = second ? text.slice((times[0].index ?? 0) + times[0][0].length, second.index) : "";
+    if (second && /^\s*(?:uhr)?\s*(?:-|–|bis)\s*$/i.test(between)) endTs = berlinTs(day, ...hm(second));
+    else if (startTs != null) endTs = base && startTs < base.endTs - 1_800 ? base.endTs : startTs + duration;
+  }
+  if (startTs == null || endTs == null || endTs <= startTs || endTs < now) return null;
+  const newRoom = room ?? base?.room ?? "";
+  if (base && base.startTs === startTs && base.endTs === endTs && collapse(base.room) === newRoom) return null;
+  const parts = [base && base.startTs === startTs ? null : `${String(new Date(startTs * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" }))}`, room ? `Raum ${room}` : null];
+  return {
+    replaces: base?.uid ?? null,
+    title: ref.title,
+    lecturer: ref.lecturer,
+    room: newRoom,
+    startTs,
+    endTs,
+    summary: parts.filter(Boolean).join(" · "),
+  };
 }
 
 /** Standing meeting links from Moodle courses → all coming lectures of the matching module. */

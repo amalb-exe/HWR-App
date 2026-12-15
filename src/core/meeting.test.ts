@@ -35,3 +35,20 @@ describe("meeting links", () => {
     expect([v.effectiveCancelled, v.meetingLink, v.meetingProvider, v.accessCode]).toEqual([true, "https://meet.hwr-berlin.de/rooms/x/join", "bbb", "abc123"]);
   });
 });
+
+describe("mail → timetable entry", () => {
+  const day = Date.UTC(2027, 0, 5, 8) / 1000; // Tue 09:00 Berlin
+  const lec = { ...L("x", "Makroökonomie", day), lecturer: "Prof. Dr. Keller" };
+  const mail = (body: string) => ({ id: "m1", source: "ox" as const, sender: "Keller, Anna", senderAddr: "anna.keller@hwr-berlin.de", subject: "Makroökonomie morgen", receivedTs: day - 86400 + 3600, body, url: null, courseName: null });
+
+  it("later start and new room", async () => {
+    const { suggestFromMail } = await import("./overrides");
+    const s = suggestFromMail(mail("Liebe Studierende, die Vorlesung beginnt morgen erst ab 09:45 in Raum 1.302."), [lec], day - 86400);
+    expect(s).toMatchObject({ replaces: "x", room: "1.302", startTs: day + 2700, endTs: lec.endTs });
+  });
+  it("replacement date with time range", async () => {
+    const { suggestFromMail } = await import("./overrides");
+    const s = suggestFromMail(mail("Ersatztermin für Makroökonomie: 12.01.2027 von 14:00 bis 15:30 Uhr, Raum 6B.2.01"), [lec], day - 86400);
+    expect(s).toMatchObject({ replaces: null, room: "6B.2.01", startTs: Date.UTC(2027, 0, 12, 13) / 1000, endTs: Date.UTC(2027, 0, 12, 14, 30) / 1000 });
+  });
+});
