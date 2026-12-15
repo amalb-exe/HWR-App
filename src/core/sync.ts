@@ -1,3 +1,4 @@
+import { moodleMuted, parseDual } from "./dualStudy";
 // Sync orchestration: fetch all sources, diff against IndexedDB, persist, recompute
 // email overrides, publish the calendar feed and raise notifications.
 // Runs in the page (all platforms) and in the PWA service worker (periodic background sync).
@@ -33,7 +34,53 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function lectureViews(): Promise<LectureView[]> {
   const [lectures, overrides, mails] = await Promise.all([db.lectures.toArray(), db.overrides.toArray(), db.mails.toArray()]);
-  return buildViews(withManual(lectures, await getSetting("manual_lectures")), overrides, mails);
+  const changes = parseChanges(await getSetting("lecture_changes"));
+  const ghosts = Object.values(changes).flatMap((c) => (c.removed && !lectures.some((l) => l.uid === c.removed!.uid) ? [c.removed] : []));
+  return buildViews(withManual([...lectures, ...ghosts], await getSetting("manual_lectures")), overrides, mails).map((v) => {
+    const c = changes[v.uid];
+    return c ? { ...v, prevRoom: c.prevRoom ?? null, prevStart: c.prevStart ?? null } : v;
+  });
+}
+
+interface LectureChange {
+  prevRoom?: string;
+  prevStart?: number;
+  /** Future lecture that vanished from the calendar: kept as "entfällt". */
+  removed?: Lecture;
+  endTs: number;
+}
+type LectureChanges = Record<string, LectureChange>;
+
+function parseChanges(raw: string | null): LectureChanges {
+  try {
+    return raw ? (JSON.parse(raw) as LectureChanges) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Remembers room/time changes and removed dates between two calendar states (shown on the cards). */
+export function trackLectureChanges(old: Lecture[], next: Lecture[], prev: LectureChanges, now: number): LectureChanges {
+  const out: LectureChanges = {};
+  for (const [uid, c] of Object.entries(prev)) if (c.endTs >= now) out[uid] = c;
+  const nextMap = new Map(next.map((l) => [l.uid, l]));
+  for (const o of old) {
+    if (o.endTs < now) continue;
+    const n = nextMap.get(o.uid);
+    if (!n) {
+      if (o.startTs - now < 30 * 86_400 && !out[o.uid]?.removed) out[o.uid] = { removed: { ...o, cancelled: true, info: `${o.info ? `${o.info}\n` : ""}Aus dem Kalender entfernt` }, endTs: o.endTs };
+      continue;
+    }
+    const c: LectureChange = { ...out[o.uid], endTs: n.endTs };
+    delete c.removed;
+    if (collapse(o.room) !== collapse(n.room)) c.prevRoom = out[o.uid]?.prevRoom ?? o.room;
+    if (o.startTs !== n.startTs) c.prevStart = out[o.uid]?.prevStart ?? o.startTs;
+    if (c.prevRoom != null && collapse(c.prevRoom) === collapse(n.room)) delete c.prevRoom;
+    if (c.prevStart === n.startTs) delete c.prevStart;
+    if (c.prevRoom != null || c.prevStart != null) out[o.uid] = c;
+    else delete out[o.uid];
+  }
+  return out;
 }
 
 /** Timetable plus entries taken over by hand (they replace the lecture they were created for). */
@@ -215,6 +262,7 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
       report.warnings.push("Stundenplan: Keine Termine gefunden – Cache bleibt erhalten.");
     } else {
       const diff = diffLectureEntries(oldLectures, result.lectures, now);
+      await setSetting("lecture_changes", JSON.stringify(trackLectureChanges(oldLectures, result.lectures, parseChanges(await getSetting("lecture_changes")), now)));
       entries.push(...diff);
       timetableChanges = diff.map(entryText);
       await db.transaction("rw", db.lectures, async () => {
@@ -410,8 +458,10 @@ async function syncInner(opts: SyncOptions): Promise<SyncReport> {
   if (shouldNotify) {
     await notifyBatch("Stundenplan geändert", timetableChanges, (n) => `${n} Änderungen im Stundenplan`);
     await notifyBatch("Hinweis aus E-Mail", overrideMsgs, (n) => `${n} Veranstaltungen mit neuen Hinweisen`);
-    await notifyBatch("Neue Aufgabe", newTasks, (n) => `${n} neue Aufgaben in Moodle`);
-    await notifyBatch("Neue Unterlagen", fileMsgs, (n) => `Neue Dateien in ${n} Kursen`);
+    if (!moodleMuted(parseDual(await getSetting("dual_mode")), berlinDateKey(now))) {
+      await notifyBatch("Neue Aufgabe", newTasks, (n) => `${n} neue Aufgaben in Moodle`);
+      await notifyBatch("Neue Unterlagen", fileMsgs, (n) => `Neue Dateien in ${n} Kursen`);
+    }
     await notifyBatch("Neu in S.A.M.", samMsgs, (n) => `${n} neue Einträge in S.A.M.`);
   }
 

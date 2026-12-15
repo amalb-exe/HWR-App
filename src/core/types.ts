@@ -60,6 +60,9 @@ export interface LectureView extends Lecture {
   effectiveCancelled: boolean;
   moved: boolean;
   meetingLink: string | null;
+  /** Room/start before the last timetable change (diff of the previous .ics state). */
+  prevRoom?: string | null;
+  prevStart?: number | null;
   meetingProvider: MeetingProvider | null;
   accessCode: string | null;
   overrideInfo: OverrideInfo | null;

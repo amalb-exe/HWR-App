@@ -62,6 +62,7 @@ const EDITABLE = new Set([
   "doc_topics_ai",
   "study_plans",
   "manual_lectures",
+  "dual_mode",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */

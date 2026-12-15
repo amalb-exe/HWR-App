@@ -3,6 +3,7 @@ import AiSettings from "../components/AiSettings";
 import AlarmSettings from "../components/AlarmSettings";
 import MoodleTokenSettings from "../components/MoodleTokenSettings";
 import DevicesSettings from "../components/DevicesSettings";
+import DualStudySettings from "../components/DualStudySettings";
 import TimetableImport from "../components/TimetableImport";
 import type { TimetableSource } from "../lib/api";
 import { useEffect, useState, type ReactNode } from "react";
@@ -290,6 +291,11 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             </div>
           </div>
         )}
+      </Card>
+
+      <SectionTitle>Studienmodell</SectionTitle>
+      <Card>
+        <DualStudySettings />
       </Card>
 
       <SectionTitle>Wecker</SectionTitle>

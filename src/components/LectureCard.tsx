@@ -64,7 +64,10 @@ export default function LectureCard({
   const running = now >= lecture.startTs && now < lecture.endTs && !lecture.effectiveCancelled;
   const past = now >= lecture.endTs;
   const o = lecture.overrideInfo;
-  const roomChanged = o?.kind === "room" && o.newRoom && o.newRoom !== lecture.room;
+  const icsRoom = !(o?.kind === "room") && lecture.prevRoom != null && lecture.prevRoom !== lecture.room;
+  const roomChanged = (o?.kind === "room" && o.newRoom && o.newRoom !== lecture.room) || icsRoom;
+  const fromRoom = icsRoom ? lecture.prevRoom || "–" : lecture.room;
+  const toRoom = icsRoom ? lecture.room : lecture.effectiveRoom;
 
   return (
     <div
@@ -81,7 +84,7 @@ export default function LectureCard({
             ? "bg-red-500"
             : lecture.moved
               ? "bg-purple-500"
-              : o?.kind === "room"
+              : o?.kind === "room" || icsRoom
                 ? "bg-amber-500"
                 : lecture.effectiveOnline
                   ? "bg-blue-500"
@@ -110,6 +113,8 @@ export default function LectureCard({
               </button>
             )}
             {!o && lecture.cancelled && <Badge tone="red">Entfällt (Stundenplan)</Badge>}
+            {icsRoom && <Badge tone="amber">Raumwechsel</Badge>}
+            {lecture.prevStart != null && <Badge tone="purple">Verschoben (vorher {fmtTime(lecture.prevStart)})</Badge>}
             {!o && lecture.online && (
               <Badge tone="teal">
                 <MonitorPlay className="h-3 w-3" /> Online
@@ -122,8 +127,9 @@ export default function LectureCard({
                 <MapPin className="h-3.5 w-3.5" />
                 {roomChanged ? (
                   <>
-                    <span className="text-slate-400 line-through">{lecture.room}</span>
-                    <span className="font-semibold text-amber-700 dark:text-amber-300">{lecture.effectiveRoom}</span>
+                    <span className="text-slate-400 line-through">{fromRoom}</span>
+                    <span className="text-slate-400">→</span>
+                    <span className="font-semibold text-amber-700 dark:text-amber-300">{toRoom}</span>
                   </>
                 ) : (
                   lecture.effectiveRoom || lecture.room

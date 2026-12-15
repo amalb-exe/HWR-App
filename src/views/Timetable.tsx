@@ -1,3 +1,4 @@
+import { deadlinesOn, parseDual, phaseOn } from "../core/dualStudy";
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, Filter, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import LectureCard from "../components/LectureCard";
@@ -18,6 +19,63 @@ const tabFmt = new Intl.DateTimeFormat("de-DE", { weekday: "short" });
 
 /** Monday-based index (0 = Mo … 6 = So) of a local date. */
 const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
+
+function useDual() {
+  const { settings } = useData();
+  return useMemo(() => parseDual(settings.dual_mode), [settings.dual_mode]);
+}
+
+const PHASE_STYLE = {
+  theorie: "bg-blue-600/10 text-blue-700 dark:text-blue-300",
+  praxis: "bg-emerald-600/10 text-emerald-700 dark:text-emerald-300",
+} as const;
+
+/** Theory/practice phase and practice report deadlines of a day (dual study mode). */
+function DualDayInfo({ dayKey }: { dayKey: string }) {
+  const cfg = useDual();
+  const phase = phaseOn(cfg, dayKey);
+  const due = deadlinesOn(cfg, dayKey);
+  if (!phase && !due.length) return null;
+  return (
+    <div className="mb-2 flex flex-wrap gap-1.5">
+      {phase && (
+        <span className={cx("rounded-full px-2.5 py-1 text-xs font-medium", PHASE_STYLE[phase.kind])}>
+          {phase.kind === "praxis" ? "Praxisphase" : "Theoriephase"} bis {fmtKey(phase.to)}
+          {phase.kind === "praxis" && cfg.mute && " · Moodle stumm"}
+        </span>
+      )}
+      {due.map((d) => (
+        <span key={d.title} className="rounded-full bg-red-600/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300">
+          Abgabe: {d.title}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function DualWeekInfo({ days }: { days: string[] }) {
+  const cfg = useDual();
+  if (!cfg.on) return null;
+  const phases = [...new Set(days.map((d) => phaseOn(cfg, d)).filter(Boolean))] as NonNullable<ReturnType<typeof phaseOn>>[];
+  const due = days.flatMap((d) => deadlinesOn(cfg, d));
+  if (!phases.length && !due.length) return null;
+  return (
+    <div className="mb-3 flex flex-wrap gap-1.5">
+      {phases.map((p) => (
+        <span key={p.from} className={cx("rounded-full px-2.5 py-1 text-xs font-medium", PHASE_STYLE[p.kind])}>
+          {p.kind === "praxis" ? "Praxisphase" : "Theoriephase"} {fmtKey(p.from)}–{fmtKey(p.to)}
+        </span>
+      ))}
+      {due.map((d) => (
+        <span key={d.title + d.date} className="rounded-full bg-red-600/10 px-2.5 py-1 text-xs font-semibold text-red-700 dark:text-red-300">
+          Abgabe {fmtKey(d.date)}: {d.title}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const fmtKey = (k: string) => `${k.slice(8, 10)}.${k.slice(5, 7)}.`;
 
 export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => void }) {
   const { lectures, showToast, sync, syncing, progress, settings } = useData();
@@ -40,7 +98,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
   const byDay = useMemo(() => {
     const map = new Map<string, LectureView[]>();
     for (const l of lectures) {
-      if (onlyChanges && !l.overrideInfo && !l.cancelled) continue;
+      if (onlyChanges && !l.overrideInfo && !l.cancelled && l.prevRoom == null && l.prevStart == null) continue;
       const k = dayKey(l.startTs);
       const list = map.get(k) ?? [];
       list.push(l);
@@ -240,6 +298,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
             {fmtDayHeader(Math.floor(selectedDate.getTime() / 1000))}
             {dateDayKey(selectedDate) === todayKey && " · Heute"}
           </h2>
+          <DualDayInfo dayKey={dateDayKey(selectedDate)} />
           {selectedItems.length === 0 ? (
             <Card className="p-4 text-sm text-slate-500 dark:text-neutral-400">{onlyChanges ? "Keine Änderungen an diesem Tag." : "Frei – keine Veranstaltungen."}</Card>
           ) : (
@@ -259,6 +318,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
               {onlyChanges ? "Keine Änderungen in dieser Woche." : "Keine Veranstaltungen in dieser Woche."}
             </Card>
           )}
+          <DualWeekInfo days={workdays.map(dateDayKey)} />
           <div ref={weekPager.ref} style={weekPager.style} {...weekPager.handlers}>
             <WeekGrid days={workdays} byDay={byDay} now={now} onSelect={setDetail} />
           </div>
