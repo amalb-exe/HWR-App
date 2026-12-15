@@ -52,3 +52,15 @@ describe("mail → timetable entry", () => {
     expect(s).toMatchObject({ replaces: null, room: "6B.2.01", startTs: Date.UTC(2027, 0, 12, 13) / 1000, endTs: Date.UTC(2027, 0, 12, 14, 30) / 1000 });
   });
 });
+
+describe("BVG dynamic alarm", () => {
+  it("moves the alarm for delays and cancellations of the planned connection", async () => {
+    const { transitShift, BVG_DEFAULT } = await import("./bvg");
+    const start = 10_000_000;
+    const cfg = { ...BVG_DEFAULT, travelMin: 30, lines: ["U5"] };
+    const dep = (min: number, extra = {}) => ({ line: "U5", product: "subway", direction: "Hönow", plannedTs: start - min * 60, ts: start - min * 60, delayMin: 0, cancelled: false, platform: null, ...extra });
+    expect(transitShift([dep(40), dep(32)], cfg, start)).toBeNull();
+    expect(transitShift([dep(40), dep(32, { delayMin: 7 })], cfg, start)?.min).toBe(7);
+    expect(transitShift([dep(40), dep(32, { cancelled: true })], cfg, start)?.min).toBe(10);
+  });
+});

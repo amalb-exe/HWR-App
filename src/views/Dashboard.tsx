@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import LectureCard, { overrideTone } from "../components/LectureCard";
 import MailPreview from "../components/MailPreview";
 import QuickJoin from "../components/QuickJoin";
+import BvgDepartures from "../components/BvgDepartures";
 import type { ViewId } from "../components/Layout";
 import { Badge, Card, EmptyState, SectionTitle } from "../components/ui";
 import { dayKey, fmtDateTime, fmtRelative, fmtShortDate, fmtTime } from "../lib/format";
@@ -93,6 +94,8 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => v
               ))}
             </div>
           )}
+
+          <BvgDepartures />
 
           {changes.length > 0 && (
             <>

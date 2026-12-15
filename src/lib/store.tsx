@@ -1,3 +1,4 @@
+import { parseBvg } from "../core/bvg";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeviceRevokedError } from "../core/deviceSync";
 import { settingEntries } from "../core/sync";
@@ -197,8 +198,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // (Re)plan the lecture alarm whenever the timetable or the alarm rules change.
   useEffect(() => {
     if (lectures.length === 0 && !settings.alarm_rules) return;
-    api.alarm.apply().catch((e) => console.warn("Wecker konnte nicht geplant werden", e));
-  }, [lectures, settings.alarm_rules]);
+    const apply = () => api.alarm.apply().catch((e) => console.warn("Wecker konnte nicht geplant werden", e));
+    void apply();
+    // Dynamic alarm: re-check delays every 10 minutes while the app runs.
+    if (!parseBvg(settings.bvg).dynamic) return;
+    const id = window.setInterval(apply, 10 * 60_000);
+    return () => window.clearInterval(id);
+  }, [lectures, settings.alarm_rules, settings.bvg]);
 
   // Periodic sync while the app is open (+ background sync registration for installed PWAs).
   const intervalMin = Math.min(720, Math.max(5, Number(settings.sync_interval_min ?? 30) || 30));

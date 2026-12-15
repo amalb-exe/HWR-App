@@ -6,6 +6,7 @@
 //   deep link that creates a real alarm in the Clock app.
 // - Desktop app / browser: in-app timers while the app is open + .ics with VALARM.
 
+import { departures, parseBvg, transitShift } from "./bvg";
 import { getSetting } from "./db";
 import { escapeIcsText, foldLine } from "./ics";
 import { notify } from "./notify";
@@ -31,6 +32,8 @@ export interface PlannedAlarm {
   at: number;
   lecture: LectureView;
   dayKey: string;
+  /** Moved forward because of a delayed/cancelled connection. */
+  note?: string;
 }
 
 /** Native notification ids reserved for alarms. */
@@ -90,8 +93,28 @@ function alarmText(a: PlannedAlarm): { title: string; body: string } {
   const place = l.effectiveOnline && !l.effectiveRoom ? "online" : l.effectiveRoom || l.room;
   return {
     title: "⏰ Vorlesungs-Wecker",
-    body: `Erste Vorlesung ${fmtBerlin(l.startTs).split(" ").pop()}: ${l.title}${place ? ` (${place})` : ""}`,
+    body: `Erste Vorlesung ${fmtBerlin(l.startTs).split(" ").pop()}: ${l.title}${place ? ` (${place})` : ""}${a.note ? ` – früher wegen ${a.note}` : ""}`,
   };
+}
+
+/** Dynamic alarm: alarms in the next 3 h move forward when the planned connection is late/cancelled. */
+async function adjustForTransit(alarms: PlannedAlarm[], now: number): Promise<void> {
+  const cfg = parseBvg(await getSetting("bvg"));
+  if (!cfg.dynamic || !cfg.home) return;
+  for (const a of alarms) {
+    if (a.at - now > 3 * 3600 || a.lecture.effectiveOnline) continue;
+    const latest = a.lecture.startTs - cfg.travelMin * 60;
+    try {
+      const deps = await departures(cfg.home.id, { whenTs: latest - 40 * 60, duration: 45, results: 40 });
+      const shift = transitShift(deps, cfg, a.lecture.startTs);
+      if (shift) {
+        a.at = Math.max(now + 60, a.at - shift.min * 60);
+        a.note = shift.note;
+      }
+    } catch {
+      /* offline: keep the regular time */
+    }
+  }
 }
 
 // ------------------------------------------------------------------ in-app timers (desktop / web)
@@ -154,6 +177,7 @@ export async function applyAlarms(lectures: LectureView[], rules?: AlarmRules): 
   const r = rules ?? (await loadRules());
   const now = Math.floor(Date.now() / 1000);
   const alarms = planAlarms(lectures, r, now);
+  await adjustForTransit(alarms, now);
   clearTimers();
 
   if (IS_CAPACITOR) {
