@@ -1,6 +1,6 @@
 [package]
 name = "hwr-app"
-version = "2.1.3"
+version = "2.1.4"
 description = "Studienorganizer für die HWR Berlin (FB2)"
 authors = ["philipptiendatnguyen"]
 edition = "2021"
