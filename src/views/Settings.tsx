@@ -1,6 +1,7 @@
 import { AlertTriangle, Bell, CalendarCheck, CalendarPlus, Copy, Loader2, LogOut, Mail, RefreshCw, Save } from "lucide-react";
 import AiSettings from "../components/AiSettings";
 import AlarmSettings from "../components/AlarmSettings";
+import BackupSettings from "../components/BackupSettings";
 import MoodleTokenSettings from "../components/MoodleTokenSettings";
 import DevicesSettings from "../components/DevicesSettings";
 import DualStudySettings from "../components/DualStudySettings";
@@ -401,6 +402,11 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Nach Updates suchen
           </Button>
         </Row>
+      </Card>
+
+      <SectionTitle>Sicherung</SectionTitle>
+      <Card>
+        <BackupSettings />
       </Card>
 
       <SectionTitle>Darstellung</SectionTitle>

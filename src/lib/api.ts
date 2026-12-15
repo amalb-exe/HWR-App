@@ -133,6 +133,7 @@ export const api = {
     return saveBlob(blob, file.filename);
   },
   exportEach: saveEach,
+  saveText: (text: string, name: string, type: string): Promise<SaveResult | null> => saveBlob(new Blob([text], { type }), name, "JSON"),
   exportZip: async (ids: string[], name: string, onProgress: (done: number, total: number) => void): Promise<{ result: SaveResult | null; failed: string[] }> => {
     const { blob, failed } = await buildZip(ids, onProgress);
     const result = await saveBlob(blob, name.toLowerCase().endsWith(".zip") ? name : `${name}.zip`, "ZIP-Archiv");

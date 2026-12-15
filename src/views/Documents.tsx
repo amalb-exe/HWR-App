@@ -33,6 +33,7 @@ import type { DocTextRow } from "../core/db";
 import type { FileItem } from "../core/types";
 import { api, errorMessage } from "../lib/api";
 import PdfViewer from "../components/PdfViewer";
+import { OPEN_COURSE_KEY, OPEN_EVENT, OPEN_FILE_KEY } from "../components/CommandPalette";
 import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis, searchPages } from "../lib/docText";
 import {
   autoTopics,
@@ -282,6 +283,20 @@ export default function Documents() {
 
   const [query, setQuery] = useState("");
   const [course, setCourse] = useState<number | "all">("all");
+  // Command palette (Ctrl+K): open a course or a PDF directly.
+  useEffect(() => {
+    const take = () => {
+      const c = sessionStorage.getItem(OPEN_COURSE_KEY);
+      const f = sessionStorage.getItem(OPEN_FILE_KEY);
+      sessionStorage.removeItem(OPEN_COURSE_KEY);
+      sessionStorage.removeItem(OPEN_FILE_KEY);
+      if (c) setCourse(Number(c));
+      if (f) api.fileObjectUrl(f).then(setPreview, (e) => showToast(errorMessage(e)));
+    };
+    take();
+    window.addEventListener(OPEN_EVENT, take);
+    return () => window.removeEventListener(OPEN_EVENT, take);
+  }, [showToast]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<{ file: FileItem; url: string; blob: Blob; page?: number } | null>(null);

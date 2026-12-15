@@ -1,3 +1,4 @@
+import CommandPalette from "./CommandPalette";
 import { openUrl } from "../lib/open";
 import {
   BookOpenCheck,
@@ -182,6 +183,7 @@ export default function Layout({
           <UpdateBanner />
           {children}
           <DevCredit />
+          <CommandPalette views={NAV} onNavigate={onNavigate} />
         </main>
         <nav className="glass-strong pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-900/5 dark:border-white/5">
           <div className="mx-auto flex max-w-lg justify-around px-2 pt-1.5">
@@ -281,6 +283,7 @@ export default function Layout({
           <UpdateBanner />
           {children}
           <DevCredit />
+          <CommandPalette views={NAV} onNavigate={onNavigate} />
         </div>
       </main>
       <ToastBar compact={false} />
