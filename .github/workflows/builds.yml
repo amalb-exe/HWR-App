@@ -181,6 +181,11 @@ jobs:
         run: npm run build:mobile
       - name: Capacitor sync (iOS)
         run: npx cap sync ios
+      - name: Add widget + Live Activity extension
+        if: env.HAS_IOS_CERT != 'true'
+        run: |
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby scripts/ios-add-widget.rb
       - name: Unsigned archive → HWR-App-unsigned.ipa
         if: env.HAS_IOS_CERT != 'true'
         run: |
@@ -189,6 +194,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          # Ad-hoc signature carries the App Group entitlement (widget ↔ app data) into AltStore/Sideloadly,
+          # which re-sign with the user's account. Inner code first.
+          APP="$RUNNER_TEMP/ipa/Payload/App.app"
+          find "$APP/Frameworks" -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -exec codesign --force --sign - {} \; 2>/dev/null || true
+          codesign --force --sign - --entitlements ios/App/HWRWidget/HWRWidget.entitlements "$APP/PlugIns/HWRWidget.appex"
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
           (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/HWR-App-unsigned.ipa" Payload)
       - name: Import signing certificate and profile
         if: env.HAS_IOS_CERT == 'true'

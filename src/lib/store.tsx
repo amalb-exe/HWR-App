@@ -1,3 +1,4 @@
+import { updateWidgets } from "../core/widgetBridge";
 import { parseBvg } from "../core/bvg";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeviceRevokedError } from "../core/deviceSync";
@@ -194,6 +195,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       mq.removeEventListener("change", onScheme);
     };
   }, [reload, sync, showToast]);
+
+  // Home screen widgets / Live Activity follow the timetable.
+  useEffect(() => {
+    void updateWidgets(lectures);
+    const id = window.setInterval(() => void updateWidgets(lectures), 10 * 60_000);
+    const onVisible = () => document.visibilityState === "visible" && void updateWidgets(lectures);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [lectures]);
 
   // (Re)plan the lecture alarm whenever the timetable or the alarm rules change.
   useEffect(() => {
