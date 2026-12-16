@@ -51,7 +51,7 @@ async function webLoad(): Promise<Credentials | null> {
   return text ? (JSON.parse(text) as Credentials) : null;
 }
 
-export type SecretId = "anthropicKey" | "moodleToken";
+export type SecretId = "anthropicKey" | "moodleToken" | "moodleAutoToken";
 
 /**
  * Other device-local secrets (own Claude API key, own Moodle web-service token): AES-GCM with the same non-extractable key,
@@ -86,6 +86,7 @@ export async function saveCredentials(c: Credentials): Promise<void> {
 }
 
 export async function clearCredentials(): Promise<void> {
+  await db.secrets.delete("moodleAutoToken").catch(() => undefined);
   if (IS_TAURI) await invoke("secret_clear");
   else {
     await db.secrets.delete("credentials");

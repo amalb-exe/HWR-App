@@ -3,7 +3,7 @@
 // Fallback (token service disabled): session-cookie AJAX (`lib/ajax/service.php`) plus
 // HTML scraping of course pages with Moodle 3.x and 4.x selector generations.
 
-import { loadSecret } from "../credentials";
+import { loadSecret, saveSecret } from "../credentials";
 import { attr, blockText, parseHtml, selectSafe, textOf, type El } from "../html";
 import { MOODLE_BASE, session, AuthError } from "../session";
 import { transport } from "../transport";
@@ -128,39 +128,67 @@ export function resetOwnToken(): void {
   ownTokenRejected = false;
 }
 
-async function wsToken(): Promise<string | null> {
+/** token.php failed (network/WAF/SSO): no new attempt for this long – the web session is used instead. */
+const TOKEN_RETRY_S = 6 * 3600;
+let tokenFailedAt = 0;
+let tokenProbe: Promise<string | null> | null = null;
+
+/** Token without network: the user's own one or the one saved from an earlier token.php. */
+async function knownToken(): Promise<string | null> {
   if (session.wsToken) return session.wsToken;
-  if (!ownTokenRejected) {
-    const own = await loadSecret("moodleToken").catch(() => null);
-    if (own) {
-      session.wsToken = own;
-      return own;
-    }
-  }
-  if (session.wsUnavailable) return null;
+  const own = ownTokenRejected ? null : await loadSecret("moodleToken").catch(() => null);
+  const token = own ?? (await loadSecret("moodleAutoToken").catch(() => null));
+  if (token) session.wsToken = token;
+  return token;
+}
+
+async function wsToken(): Promise<string | null> {
+  const known = await knownToken();
+  if (known) return known;
+  if (session.wsUnavailable || nowTs() - tokenFailedAt < TOKEN_RETRY_S) return null;
+  tokenProbe ??= fetchToken().finally(() => (tokenProbe = null));
+  return tokenProbe;
+}
+
+/** One token.php attempt; any failure (network, SSO page, disabled service) → web session, no error. */
+async function fetchToken(): Promise<string | null> {
   const c = await session.credentials();
-  const res = await transport().request({
-    method: "POST",
-    url: `${MOODLE_BASE}/login/token.php`,
-    form: [
-      ["username", c.username],
-      ["password", c.password],
-      ["service", "moodle_mobile_app"],
-    ],
-  });
-  const v: Json = JSON.parse(res.body || "{}");
-  if (typeof v.token === "string") {
+  let v: Json = {};
+  try {
+    const res = await transport().request({
+      method: "POST",
+      url: `${MOODLE_BASE}/login/token.php`,
+      form: [
+        ["username", c.username],
+        ["password", c.password],
+        ["service", "moodle_mobile_app"],
+      ],
+    });
+    v = JSON.parse(res.body || "{}");
+  } catch (e) {
+    console.info("Moodle token.php nicht erreichbar – nutze Web-Sitzung", e);
+    tokenFailedAt = nowTs();
+    return null;
+  }
+  if (typeof v?.token === "string") {
     session.wsToken = v.token;
+    await saveSecret("moodleAutoToken", v.token).catch(() => undefined);
     return v.token;
   }
-  if (v.errorcode === "invalidlogin") throw new AuthError(str(v.error) || "Ungültige Anmeldedaten");
-  console.info(`Moodle-Webservice nicht verfügbar (${str(v.errorcode)}), nutze Web-Sitzung`);
+  // invalidlogin here also happens for SSO accounts whose web login works – not an auth error.
+  console.info(`Moodle-Webservice nicht verfügbar (${str(v?.errorcode)}), nutze Web-Sitzung`);
   session.wsUnavailable = true;
   return null;
 }
 
 export async function moodleAccess(): Promise<Access> {
-  return (await wsToken()) ? "ws" : "web";
+  if (await knownToken()) return "ws";
+  // Web session already active: use it right away, ask token.php in the background for later.
+  if (session.sesskey) {
+    void wsToken().catch(() => null);
+    return "web";
+  }
+  return (await wsToken().catch(() => null)) ? "ws" : "web";
 }
 
 async function wsCall(fn: string, args: Json): Promise<Json> {
@@ -182,7 +210,7 @@ async function wsCall(fn: string, args: Json): Promise<Json> {
         if (session.wsToken && session.wsToken === (await loadSecret("moodleToken").catch(() => null))) {
           ownTokenRejected = true;
           console.warn("Eigener Moodle-Token abgelehnt – hole einen Token über die Anmeldung");
-        }
+        } else await saveSecret("moodleAutoToken", "").catch(() => undefined);
         session.wsToken = null;
         retried = true;
         continue;
@@ -220,11 +248,19 @@ async function ajaxCall(method: string, args: Json): Promise<Json> {
   }
 }
 
-const call = (access: Access, fn: string, args: Json) => (access === "ws" ? wsCall(fn, args) : ajaxCall(fn, args));
+const call = (access: Access, fn: string, args: Json): Promise<Json> =>
+  access === "ws" ? wsCall(fn, args).catch((e) => (e instanceof AuthError ? Promise.reject(e) : ajaxCall(fn, args))) : ajaxCall(fn, args);
 
-/** Moodle function via token web service, else via the session AJAX endpoint. */
+/** Moodle function via token web service; if that fails, seamlessly via the session AJAX endpoint. */
 export async function moodleCall(fn: string, args: Json): Promise<Json> {
-  return call(await moodleAccess(), fn, args);
+  if ((await moodleAccess()) === "web") return ajaxCall(fn, args);
+  try {
+    return await wsCall(fn, args);
+  } catch (e) {
+    if (e instanceof AuthError) throw e;
+    console.info(`${fn}: Webservice fehlgeschlagen, nutze Web-Sitzung`, e);
+    return ajaxCall(fn, args);
+  }
 }
 
 export const moodleWsToken = (): Promise<string | null> => wsToken();
@@ -238,8 +274,10 @@ export async function fetchCourses(access: Access, onlyCurrent: boolean): Promis
     if (id == null) return null;
     return { id, fullname: plain(str(c.fullname)), shortname: plain(str(c.shortname)), url: `${MOODLE_BASE}/course/view.php?id=${id}` };
   };
-  let courses: Course[];
-  if (access === "ws") {
+  let courses: Course[] = [];
+  let viaWs = access === "ws";
+  if (viaWs) {
+    try {
     const info = await wsCall("core_webservice_get_site_info", {});
     const userid = num(info.userid);
     if (userid == null) throw new MoodleError("Keine Benutzer-ID");
@@ -253,7 +291,13 @@ export async function fetchCourses(access: Access, onlyCurrent: boolean): Promis
       })
       .map(toCourse)
       .filter((c): c is Course => !!c);
-  } else {
+    } catch (e) {
+      if (e instanceof AuthError) throw e;
+      console.info("Kursliste per Webservice fehlgeschlagen, nutze Web-Sitzung", e);
+      viaWs = false;
+    }
+  }
+  if (!viaWs) {
     try {
       const data = await ajaxCall("core_course_get_enrolled_courses_by_timeline_classification", {
         offset: 0,
@@ -537,8 +581,9 @@ export async function moodleSnapshot(onlyCurrent: boolean, sinceTs: number, prog
   for (const [i, course] of courses.entries()) {
     progress(`Kurs ${i + 1}/${courses.length}: ${course.fullname}`);
     try {
-      if (access === "ws") {
-        snap.files.push(...(await courseContentsWs(course, snap.meetingLinks)));
+      const viaWs = access === "ws" ? await courseContentsWs(course, snap.meetingLinks).catch((e) => (console.info(`Kurs ${course.id}: Webservice fehlgeschlagen, lese Kursseite`, e), null)) : null;
+      if (viaWs) {
+        snap.files.push(...viaWs);
       } else {
         const { files, activities } = await courseContentsWeb(course);
         snap.files.push(...files);
@@ -587,6 +632,8 @@ export async function authorizedFileUrl(file: FileItem): Promise<{ url: string; 
 
 export function invalidateWsToken(): void {
   session.wsToken = null;
+  // The saved token.php token is stale too; the user's own token is handled by the rejection logic.
+  void saveSecret("moodleAutoToken", "").catch(() => undefined);
 }
 
 // ------------------------------------------------------------------ HTML parsers

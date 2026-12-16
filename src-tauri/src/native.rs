@@ -174,7 +174,20 @@ pub async fn http_request(state: State<'_, NativeState>, req: HttpRequestIn) -> 
         }
     }
 
-    let res = builder.send().await?;
+    // Retry with backoff when the server was not reached (connect error) or – for GET – timed out / reset.
+    let is_get = !req.method.eq_ignore_ascii_case("POST");
+    let mut attempt = 0u32;
+    let res = loop {
+        let Some(b) = builder.try_clone() else { break builder.send().await? };
+        match b.send().await {
+            Ok(r) => break r,
+            Err(e) if attempt < 2 && (e.is_connect() || (is_get && (e.is_timeout() || e.is_request()))) => {
+                attempt += 1;
+                tokio::time::sleep(Duration::from_millis(400 * 3u64.pow(attempt))).await;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
     let status = res.status().as_u16();
     let url = res.url().to_string();
     let mut headers = HashMap::new();

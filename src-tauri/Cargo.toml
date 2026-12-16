@@ -29,8 +29,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
 
-# HTTP: rustls everywhere (no OpenSSL needed on Windows or iOS), persistent cookie jar.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies", "json", "gzip", "brotli", "deflate", "http2", "charset"] }
+# HTTP: rustls everywhere (no OpenSSL needed on Windows or iOS), Mozilla + OS root certificates, persistent cookie jar.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "cookies", "json", "gzip", "brotli", "deflate", "http2", "charset"] }
 reqwest_cookie_store = "0.8"
 base64 = "0.22"
 cookie_store = "0.21"
