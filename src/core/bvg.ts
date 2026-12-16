@@ -106,3 +106,25 @@ export function transitShift(deps: Departure[], cfg: BvgConfig, lectureStart: nu
 }
 
 const fmtHm = (ts: number) => new Date(ts * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+
+const travelCache = new Map<string, number>();
+
+/** Door-to-door ÖPNV time between two stops (VBB journeys), cached per pair; null if unknown. */
+export async function travelMinutes(from: string, to: string, departTs: number): Promise<number | null> {
+  const key = `${from}>${to}`;
+  if (travelCache.has(key)) return travelCache.get(key)!;
+  try {
+    const res = await fetch(`${API}/journeys?from=${from}&to=${to}&results=3&departure=${new Date(departTs * 1000).toISOString()}`, { headers: { accept: "application/json" } });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { journeys?: Array<{ legs: Array<{ departure: string | null; arrival: string | null }> }> };
+    const mins = (data.journeys ?? [])
+      .map((j) => (Date.parse(j.legs[j.legs.length - 1]?.arrival ?? "") - Date.parse(j.legs[0]?.departure ?? "")) / 60_000)
+      .filter((m) => Number.isFinite(m) && m > 0);
+    if (!mins.length) return null;
+    const m = Math.round(Math.min(...mins));
+    travelCache.set(key, m);
+    return m;
+  } catch {
+    return null;
+  }
+}

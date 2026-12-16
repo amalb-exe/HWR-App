@@ -3,6 +3,7 @@ import { moodleMuted, parseDual } from "./dualStudy";
 // email overrides, publish the calendar feed and raise notifications.
 // Runs in the page (all platforms) and in the PWA service worker (periodic background sync).
 
+import { applyEdits, parseEdits, parseJsonMap, withLiveLinks } from "./lectureEdits";
 import { db, getSetting, setSetting, settingFlag } from "./db";
 import { publishFeed } from "./feed";
 import { generateIcs } from "./ics";
@@ -36,10 +37,12 @@ export async function lectureViews(): Promise<LectureView[]> {
   const [lectures, overrides, mails] = await Promise.all([db.lectures.toArray(), db.overrides.toArray(), db.mails.toArray()]);
   const changes = parseChanges(await getSetting("lecture_changes"));
   const ghosts = Object.values(changes).flatMap((c) => (c.removed && !lectures.some((l) => l.uid === c.removed!.uid) ? [c.removed] : []));
-  return buildViews(withManual([...lectures, ...ghosts], await getSetting("manual_lectures")), overrides, mails).map((v) => {
+  const views = buildViews(withManual([...lectures, ...ghosts], await getSetting("manual_lectures")), overrides, mails).map((v) => {
     const c = changes[v.uid];
     return c ? { ...v, prevRoom: c.prevRoom ?? null, prevStart: c.prevStart ?? null } : v;
   });
+  const [live, edits] = await Promise.all([getSetting("live_links"), getSetting("lecture_edits")]);
+  return applyEdits(withLiveLinks(views, parseJsonMap(live)), parseEdits(edits));
 }
 
 interface LectureChange {

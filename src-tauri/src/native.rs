@@ -128,6 +128,7 @@ pub struct HttpRequestIn {
     url: String,
     form: Option<Vec<(String, String)>>,
     json: Option<serde_json::Value>,
+    body_base64: Option<String>,
     headers: Option<HashMap<String, String>>,
     response_type: Option<String>,
 }
@@ -164,6 +165,12 @@ pub async fn http_request(state: State<'_, NativeState>, req: HttpRequestIn) -> 
             builder = builder.form(&form);
         } else if let Some(json) = req.json {
             builder = builder.json(&json);
+        } else if let Some(b64) = req.body_base64 {
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .map_err(|e| AppError::Other(format!("Ungültiger Upload: {e}")))?;
+            builder = builder.body(bytes);
         }
     }
 

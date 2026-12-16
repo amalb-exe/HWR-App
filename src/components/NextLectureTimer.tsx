@@ -1,6 +1,6 @@
 import { Coffee, MapPin, MonitorPlay, Timer, Video } from "lucide-react";
 import { fmtCountdown, fmtShortDate, fmtTime } from "../lib/format";
-import { openUrl } from "../lib/open";
+import { joinMeeting } from "../lib/meeting";
 import { useNow } from "../lib/platform";
 import type { LectureView } from "../core/types";
 import { AccessCodeBadge, meetingLabel } from "./LectureCard";
@@ -60,7 +60,7 @@ export default function NextLectureTimer({ lectures, onOpen }: { lectures: Lectu
           </div>
         </button>
         {next.meetingLink && (
-          <Button className="bg-white/95 text-slate-900 hover:bg-white" onClick={() => openUrl(next.meetingLink!)}>
+          <Button className="bg-white/95 text-slate-900 hover:bg-white" onClick={() => joinMeeting(next.meetingLink!, next.accessCode, next.title)}>
             <Video className="h-4 w-4" /> {meetingLabel(next.meetingLink)}
           </Button>
         )}

@@ -1,4 +1,4 @@
-import { openUrl } from "../lib/open";
+import { joinMeeting } from "../lib/meeting";
 import { Clock, Mail, MapPin, Video } from "lucide-react";
 import { fmtDuration, fmtShortDate, fmtTime } from "../lib/format";
 import type { LectureView, OverrideInfo } from "../core/types";
@@ -45,7 +45,7 @@ export default function QuickJoin({
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {next.meetingLink ? (
-          <Button className="bg-white text-blue-700 hover:bg-white/90" onClick={() => openUrl(next.meetingLink!)}>
+          <Button className="bg-white text-blue-700 hover:bg-white/90" onClick={() => joinMeeting(next.meetingLink!, next.accessCode, next.title)}>
             <Video className="h-4 w-4" />
             {meetingLabel(next.meetingLink)}
           </Button>

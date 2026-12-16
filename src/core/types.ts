@@ -66,6 +66,8 @@ export interface LectureView extends Lecture {
   meetingProvider: MeetingProvider | null;
   accessCode: string | null;
   overrideInfo: OverrideInfo | null;
+  /** Manual edit applied to this lecture (timetable editor). */
+  manualEdit?: { ids: string[]; series: boolean; lock: boolean; src: { startTs: number; endTs: number; room: string } };
 }
 
 export interface MailItem {

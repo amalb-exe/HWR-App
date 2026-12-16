@@ -1,6 +1,6 @@
 import { BookOpen, Copy, FileText, LayoutGrid, Search, Video } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { openUrl } from "../lib/open";
+import { joinMeeting } from "../lib/meeting";
 import { useData } from "../lib/store";
 import { Modal, cx, inputClass } from "./ui";
 
@@ -50,7 +50,7 @@ export default function CommandPalette<V extends string>({ views, onNavigate }: 
         ...(l.accessCode
           ? [{ id: `code:${l.uid}`, icon: <Copy className="h-4 w-4" />, label: `Zugangscode kopieren: ${l.title}`, hint: l.accessCode, run: () => void navigator.clipboard.writeText(l.accessCode!).then(() => showToast(`Zugangscode ${l.accessCode} kopiert`)) }]
           : []),
-        { id: `join:${l.uid}`, icon: <Video className="h-4 w-4" />, label: `Beitreten: ${l.title}`, hint: new Date(l.startTs * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }), run: () => void openUrl(l.meetingLink!) },
+        { id: `join:${l.uid}`, icon: <Video className="h-4 w-4" />, label: `Beitreten: ${l.title}`, hint: new Date(l.startTs * 1000).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }), run: () => void joinMeeting(l.meetingLink!, l.accessCode, l.title) },
       ]);
     return [
       ...meetings,

@@ -34,6 +34,7 @@ import type { FileItem } from "../core/types";
 import { api, errorMessage } from "../lib/api";
 import PdfViewer from "../components/PdfViewer";
 import { OPEN_COURSE_KEY, OPEN_EVENT, OPEN_FILE_KEY } from "../components/CommandPalette";
+import { LAST_FILE_KEY } from "../lib/nav";
 import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis, searchPages } from "../lib/docText";
 import {
   autoTopics,
@@ -300,6 +301,10 @@ export default function Documents() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<{ file: FileItem; url: string; blob: Blob; page?: number } | null>(null);
+  // Remember the last opened file per course (shown on the timetable cards).
+  useEffect(() => {
+    if (preview?.file) localStorage.setItem(LAST_FILE_KEY(preview.file.courseId), JSON.stringify({ id: preview.file.id, name: preview.file.filename }));
+  }, [preview?.file]);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [texts, setTexts] = useState<Map<string, DocTextRow>>(new Map());

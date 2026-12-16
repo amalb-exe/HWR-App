@@ -3,6 +3,8 @@ import { IS_CAPACITOR } from "./core/platform";
 import { Loader2 } from "lucide-react";
 import { api } from "./lib/api";
 import { DataProvider } from "./lib/store";
+import { NAV_EVENT } from "./lib/nav";
+import { PATCH_EVENT, PENDING_PATCH_KEY } from "./components/LectureEditor";
 import type { AuthStatus } from "./core/types";
 import Layout, { type ViewId } from "./components/Layout";
 import Onboarding from "./views/Onboarding";
@@ -12,6 +14,7 @@ import Inbox from "./views/Inbox";
 import StudyPlanView from "./views/StudyPlan";
 import Tasks from "./views/Tasks";
 import Documents from "./views/Documents";
+import Courses from "./views/Courses";
 import Exams from "./views/Exams";
 import SamView from "./views/Sam";
 import SettingsView from "./views/Settings";
@@ -49,6 +52,35 @@ export default function App() {
     return () => void handle?.remove();
   }, [back]);
 
+  // A3: course update links – web (?patch=…) and app (hwrapp://patch?d=…).
+  useEffect(() => {
+    const take = (text: string) => {
+      sessionStorage.setItem(PENDING_PATCH_KEY, text);
+      navigate("timetable");
+      window.dispatchEvent(new Event(PATCH_EVENT));
+    };
+    const p = new URLSearchParams(window.location.search).get("patch");
+    if (p) {
+      take(`?patch=${p}`);
+      const u = new URL(window.location.href);
+      u.searchParams.delete("patch");
+      window.history.replaceState(null, "", u.toString());
+    }
+    if (!IS_CAPACITOR) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void import("@capacitor/app").then(({ App: CapApp }) =>
+      CapApp.addListener("appUrlOpen", ({ url }) => {
+        if (url.startsWith("hwrapp://patch")) take(url);
+      }).then((h) => (handle = h)),
+    );
+    return () => void handle?.remove();
+  }, [navigate]);
+  // Navigation requests from cards/sheets (lib/nav.ts).
+  useEffect(() => {
+    const onNav = (e: Event) => navigate((e as CustomEvent<ViewId>).detail);
+    window.addEventListener(NAV_EVENT, onNav);
+    return () => window.removeEventListener(NAV_EVENT, onNav);
+  }, [navigate]);
   useEffect(() => {
     // Auto-login: credentials and the cached timetable are stored locally, so the app opens
     // straight into the (offline-available) timetable and refreshes in the background.
@@ -95,6 +127,7 @@ export default function App() {
         {view === "timetable" && <Timetable onNavigate={navigate} />}
         {view === "inbox" && <Inbox />}
         {view === "tasks" && <Tasks />}
+        {view === "courses" && <Courses />}
         {view === "documents" && <Documents />}
         {view === "study" && <StudyPlanView />}
         {view === "exams" && <Exams />}

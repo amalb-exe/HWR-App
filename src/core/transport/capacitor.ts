@@ -1,7 +1,7 @@
 import { CapacitorCookies, CapacitorHttp } from "@capacitor/core";
 import { getSetting } from "../db";
 import type { MailItem } from "../types";
-import { isAllowedHost, TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
+import { bytesToBase64, isAllowedHost, TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
 
 function lowerHeaders(h: Record<string, string> | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -27,7 +27,15 @@ export class CapacitorTransport implements Transport {
     if (!isAllowedHost(req.url)) throw new TransportError("Nur HWR-Server sind erlaubt");
     const headers: Record<string, string> = { "Accept-Language": "de-DE,de;q=0.9,en;q=0.5", ...(req.headers ?? {}) };
     let data: unknown;
-    if (req.method === "POST" && req.form) {
+    let dataType: "formData" | undefined;
+    if (req.method === "POST" && req.multipart) {
+      // Native multipart (CapacitorHttp "formData": strings and base64 files).
+      headers["Content-Type"] = `multipart/form-data; boundary=----HwrApp${Date.now()}`;
+      dataType = "formData";
+      data = req.multipart.map((p) =>
+        p.data ? { key: p.name, value: bytesToBase64(p.data), type: "base64File", contentType: p.type || "application/octet-stream", fileName: p.filename ?? "datei" } : { key: p.name, value: p.value ?? "", type: "string" },
+      );
+    } else if (req.method === "POST" && req.form) {
       // The native layers url-encode an object body for this content type.
       headers["Content-Type"] = "application/x-www-form-urlencoded";
       data = Object.fromEntries(req.form);
@@ -41,6 +49,7 @@ export class CapacitorTransport implements Transport {
         method: req.method,
         headers,
         data,
+        dataType,
         responseType: req.responseType === "bytes" ? "arraybuffer" : "text",
         connectTimeout: 15_000,
         readTimeout: 120_000,

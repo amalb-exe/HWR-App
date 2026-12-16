@@ -12,6 +12,7 @@ import {
   Loader2,
   MoreHorizontal,
   RefreshCw,
+  School,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -23,13 +24,14 @@ import ChangesSheet from "./ChangesSheet";
 import UpdateBanner from "./UpdateBanner";
 import { cx, useSheetDrag } from "./ui";
 
-export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "documents" | "study" | "exams" | "sam" | "settings";
+export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "courses" | "documents" | "study" | "exams" | "sam" | "settings";
 
 const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
   { id: "timetable", label: "Stundenplan", icon: CalendarDays },
   { id: "inbox", label: "Postfach", icon: Inbox },
   { id: "tasks", label: "Aufgaben", icon: ListChecks },
+  { id: "courses", label: "Kurse", icon: School },
   { id: "documents", label: "Dokumente", icon: FolderOpen },
   { id: "study", label: "Lernplan", icon: BookOpenCheck },
   { id: "exams", label: "Prüfungen", icon: GraduationCap },
@@ -38,7 +40,7 @@ const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
 ];
 
 /** Bottom tab bar on phones; everything else lives in the "Mehr" sheet. */
-const MOBILE_TABS: ViewId[] = ["timetable", "inbox", "documents", "study"];
+const MOBILE_TABS: ViewId[] = ["timetable", "inbox", "courses", "documents", "study"];
 
 function SyncButton({ compact }: { compact: boolean }) {
   const { sync, syncing, progress, settings } = useData();

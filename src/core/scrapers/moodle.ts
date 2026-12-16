@@ -32,6 +32,10 @@ export interface Activity {
   dueTs: number | null;
   completed: boolean;
   fileExt: string | null;
+  /** 0 open, 1 done, 2 passed, 3 failed (Moodle completion state); null = no tracking. */
+  completion?: number | null;
+  /** Access restriction text (lock icon) or null. */
+  locked?: string | null;
 }
 
 /** Meeting link found in a course (URL/BigBlueButton activity or a description text). */
@@ -217,6 +221,13 @@ async function ajaxCall(method: string, args: Json): Promise<Json> {
 }
 
 const call = (access: Access, fn: string, args: Json) => (access === "ws" ? wsCall(fn, args) : ajaxCall(fn, args));
+
+/** Moodle function via token web service, else via the session AJAX endpoint. */
+export async function moodleCall(fn: string, args: Json): Promise<Json> {
+  return call(await moodleAccess(), fn, args);
+}
+
+export const moodleWsToken = (): Promise<string | null> => wsToken();
 
 // ------------------------------------------------------------------ courses
 
@@ -643,6 +654,8 @@ function parseActivity(el: El, section: string, base: string): Activity | null {
     dueTs,
     completed: selectSafe(el, COMPLETED_SELECTOR).length > 0,
     fileExt: iconKind ? (ICON_KIND_EXT[iconKind] ?? null) : null,
+    completion: num(attr(selectSafe(el, "span.completioninfo[data-value], [data-region=completioninfo][data-value]")[0] ?? el, "data-value")),
+    locked: selectSafe(el, ".fa-lock, .availabilityinfo.isrestricted").length ? collapse(selectSafe(el, ".availabilityinfo")[0] ? textOf(selectSafe(el, ".availabilityinfo")[0]) : "Eingeschränkt") : null,
   };
 }
 

@@ -36,6 +36,11 @@ export const SYNC_KEYS = [
   "dual_mode",
   "bvg",
   "sam_total_ects",
+  "lecture_edits",
+  "attendance",
+  "attendance_quota",
+  "lecture_notes",
+  "focus_shortcut",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 

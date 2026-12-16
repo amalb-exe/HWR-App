@@ -1,7 +1,7 @@
 // HWR App web relay (no dependencies, Node ≥ 20).
 //
 // The browser cannot talk to HWR directly (CORS, cookies). This relay:
-//   POST /api/relay          { sid, method, url, form?, json?, headers?, responseType? }
+//   POST /api/relay          { sid, method, url, form?, json?, bodyBase64?, headers?, responseType? }
 //   POST /api/cookies/clear  { sid }
 //   POST /api/imap/recent    { username, password, sinceTs, max }
 //   PUT  /api/feed/:token    { ics }         – stores the calendar feed
@@ -133,7 +133,7 @@ function cookieHeader(jar, url) {
 }
 
 // ------------------------------------------------------------------ relay
-async function relay({ sid, method, url, form, json, headers, responseType }) {
+async function relay({ sid, method, url, form, json, bodyBase64, headers, responseType }) {
   if (typeof sid !== "string" || sid.length < 8) throw httpError(400, "Ungültige Sitzung");
   if (!isAllowedHost(url)) throw httpError(403, "Nur HWR-Server sind erlaubt");
   const jar = jarFor(sid);
@@ -152,6 +152,9 @@ async function relay({ sid, method, url, form, json, headers, responseType }) {
     } else if (json !== undefined && json !== null) {
       body = JSON.stringify(json);
       baseHeaders["content-type"] ??= "application/json";
+    } else if (typeof bodyBase64 === "string") {
+      // multipart upload (content-type with boundary comes from the client)
+      body = Buffer.from(bodyBase64, "base64");
     }
   }
 

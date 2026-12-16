@@ -7,10 +7,50 @@ export interface HttpRequest {
   form?: Array<[string, string]>;
   /** JSON body */
   json?: unknown;
+  /** multipart/form-data body (file uploads). */
+  multipart?: MultipartPart[];
   headers?: Record<string, string>;
   /** "bytes" returns `data`, "text" (default) returns `body`. */
   responseType?: "text" | "bytes";
 }
+
+export interface MultipartPart {
+  name: string;
+  value?: string;
+  filename?: string;
+  type?: string;
+  data?: Uint8Array;
+}
+
+function bytesToBase64(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** multipart/form-data body as base64 (native/relay transports). */
+export function encodeMultipart(parts: MultipartPart[]): { contentType: string; base64: string } {
+  const boundary = `----HwrApp${Math.random().toString(16).slice(2)}${Date.now()}`;
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const q = (s: string) => s.replace(/["\r\n]/g, "_");
+  for (const p of parts) {
+    const head = p.data
+      ? `--${boundary}\r\nContent-Disposition: form-data; name="${q(p.name)}"; filename="${q(p.filename ?? "datei")}"\r\nContent-Type: ${p.type || "application/octet-stream"}\r\n\r\n`
+      : `--${boundary}\r\nContent-Disposition: form-data; name="${q(p.name)}"\r\n\r\n`;
+    chunks.push(enc.encode(head), p.data ?? enc.encode(p.value ?? ""), enc.encode("\r\n"));
+  }
+  chunks.push(enc.encode(`--${boundary}--\r\n`));
+  const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) {
+    all.set(c, o);
+    o += c.length;
+  }
+  return { contentType: `multipart/form-data; boundary=${boundary}`, base64: bytesToBase64(all) };
+}
+
+export { bytesToBase64 };
 
 export interface HttpResponse {
   status: number;

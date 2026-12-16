@@ -1,5 +1,5 @@
 import type { MailItem } from "../types";
-import { TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
+import { encodeMultipart, TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
 
 /**
  * Base URL of the relay. Empty = same origin (proxy/server.js also serves the web app).
@@ -29,7 +29,7 @@ export class WebTransport implements Transport {
       res = await fetch(`${PROXY_BASE}/api/relay`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sid, ...req }),
+        body: JSON.stringify(req.multipart ? (({ multipart, ...rest }) => { const mp = encodeMultipart(multipart!); return { sid, ...rest, bodyBase64: mp.base64, headers: { ...(rest.headers ?? {}), "content-type": mp.contentType } }; })(req) : { sid, ...req }),
       });
     } catch (e) {
       throw new TransportError(`Relay nicht erreichbar (${PROXY_BASE || "gleicher Server"}): ${String(e)}`);

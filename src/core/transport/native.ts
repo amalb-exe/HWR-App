@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MailItem } from "../types";
-import { TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
+import { encodeMultipart, TransportError, type HttpRequest, type HttpResponse, type Transport } from "./types";
 
 interface NativeResponse {
   status: number;
@@ -17,13 +17,15 @@ export class NativeTransport implements Transport {
   async request(req: HttpRequest): Promise<HttpResponse> {
     let res: NativeResponse;
     try {
+      const mp = req.multipart ? encodeMultipart(req.multipart) : null;
       res = await invoke<NativeResponse>("http_request", {
         req: {
           method: req.method,
           url: req.url,
           form: req.form ?? null,
           json: req.json ?? null,
-          headers: req.headers ?? null,
+          bodyBase64: mp?.base64 ?? null,
+          headers: mp ? { ...(req.headers ?? {}), "Content-Type": mp.contentType } : (req.headers ?? null),
           responseType: req.responseType ?? "text",
         },
       });

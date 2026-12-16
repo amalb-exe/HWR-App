@@ -1,4 +1,6 @@
 import { updateWidgets } from "../core/widgetBridge";
+import { checkLiveLink, inLiveWindow } from "../core/liveLinks";
+import { notify } from "../core/notify";
 import { parseBvg } from "../core/bvg";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeviceRevokedError } from "../core/deviceSync";
@@ -207,6 +209,33 @@ export function DataProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [lectures]);
+
+  // B1: BBB/Teams live check 15 min before until 15 min after the start of online lectures (every 40 s).
+  const lecturesRef = useRef(lectures);
+  lecturesRef.current = lectures;
+  useEffect(() => {
+    let busy = false;
+    const tick = async () => {
+      const now = Date.now() / 1000;
+      const due = lecturesRef.current.filter((l) => inLiveWindow(l, now));
+      if (busy || !due.length) return;
+      busy = true;
+      try {
+        for (const l of due) {
+          const found = await checkLiveLink(l).catch(() => null);
+          if (!found) continue;
+          await reload();
+          showToast(`Online-Link für ${l.title} ist da – jetzt beitreten`);
+          void notify("Vorlesung online verfügbar", `${l.title}: Beitreten-Button ist freigeschaltet`);
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    const id = window.setInterval(() => void tick(), 40_000);
+    return () => window.clearInterval(id);
+  }, [reload, showToast]);
 
   // (Re)plan the lecture alarm whenever the timetable or the alarm rules change.
   useEffect(() => {

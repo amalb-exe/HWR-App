@@ -1,4 +1,5 @@
-import { openUrl } from "../lib/open";
+import { joinMeeting } from "../lib/meeting";
+import { CardExtras, RoomButton } from "./LectureExtras";
 import { Check, ChevronDown, Copy, Mail, MapPin, MonitorPlay, User, Video } from "lucide-react";
 import { useState } from "react";
 import { fmtTime } from "../lib/format";
@@ -64,10 +65,11 @@ export default function LectureCard({
   const running = now >= lecture.startTs && now < lecture.endTs && !lecture.effectiveCancelled;
   const past = now >= lecture.endTs;
   const o = lecture.overrideInfo;
-  const icsRoom = !(o?.kind === "room") && lecture.prevRoom != null && lecture.prevRoom !== lecture.room;
+  const curRoom = lecture.manualEdit ? lecture.effectiveRoom : lecture.room;
+  const icsRoom = !(o?.kind === "room") && lecture.prevRoom != null && lecture.prevRoom !== curRoom;
   const roomChanged = (o?.kind === "room" && o.newRoom && o.newRoom !== lecture.room) || icsRoom;
   const fromRoom = icsRoom ? lecture.prevRoom || "–" : lecture.room;
-  const toRoom = icsRoom ? lecture.room : lecture.effectiveRoom;
+  const toRoom = icsRoom ? curRoom : lecture.effectiveRoom;
 
   return (
     <div
@@ -113,9 +115,10 @@ export default function LectureCard({
               </button>
             )}
             {!o && lecture.cancelled && <Badge tone="red">Entfällt (Stundenplan)</Badge>}
+            {lecture.manualEdit && lecture.effectiveCancelled && !lecture.cancelled && <Badge tone="red">Entfällt (manuell)</Badge>}
             {icsRoom && <Badge tone="amber">Raumwechsel</Badge>}
             {lecture.prevStart != null && <Badge tone="purple">Verschoben (vorher {fmtTime(lecture.prevStart)})</Badge>}
-            {!o && lecture.online && (
+            {!o && (lecture.online || (lecture.manualEdit && lecture.effectiveOnline)) && (
               <Badge tone="teal">
                 <MonitorPlay className="h-3 w-3" /> Online
               </Badge>
@@ -123,7 +126,7 @@ export default function LectureCard({
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-neutral-300">
             {(lecture.effectiveRoom || lecture.room) && !(lecture.effectiveOnline && !lecture.effectiveRoom) && (
-              <span className="flex items-center gap-1">
+              <RoomButton room={toRoom || lecture.effectiveRoom || lecture.room}>
                 <MapPin className="h-3.5 w-3.5" />
                 {roomChanged ? (
                   <>
@@ -134,7 +137,7 @@ export default function LectureCard({
                 ) : (
                   lecture.effectiveRoom || lecture.room
                 )}
-              </span>
+              </RoomButton>
             )}
             {lecture.lecturer && (
               <span className="flex items-center gap-1">
@@ -149,7 +152,7 @@ export default function LectureCard({
                 variant="primary"
                 onClick={(e) => {
                   e.stopPropagation();
-                  void openUrl(lecture.meetingLink!);
+                  void joinMeeting(lecture.meetingLink!, lecture.accessCode, lecture.title);
                 }}
               >
                 <Video className="h-4 w-4" />
@@ -158,6 +161,7 @@ export default function LectureCard({
               {lecture.accessCode && <AccessCodeBadge code={lecture.accessCode} />}
             </div>
           )}
+          <CardExtras lecture={lecture} now={now} />
           {(lecture.info || o?.snippet) && (
             <button
               onClick={() => setOpen((v) => !v)}

@@ -1,6 +1,8 @@
 // UI-facing facade over the shared core. Every call works identically in the browser/PWA,
 // the Windows app and the iOS app – only the transport underneath differs.
 
+import { checkLiveLink } from "../core/liveLinks";
+import { assignments, bbbJoinUrl, bbbStatus, courseDetail, discussionPosts, forumDiscussions, newDiscussion, pageContent, participants, replyToPost, submissionStatus, submitAssignment } from "../core/moodleCourse";
 import { alarmIcs, applyAlarms, parseRules, planAlarms, shortcutUrl, type AlarmRules, type PlannedAlarm } from "../core/alarm";
 import { authStatus, login, logout } from "../core/auth";
 import { loadCredentials, loadSecret, saveSecret } from "../core/credentials";
@@ -65,6 +67,12 @@ const EDITABLE = new Set([
   "dual_mode",
   "bvg",
   "sam_total_ects",
+  "lecture_edits",
+  "attendance",
+  "attendance_quota",
+  "lecture_notes",
+  "focus_shortcut",
+  "live_links",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
@@ -353,6 +361,22 @@ export const api = {
   },
 
   isNative: IS_TAURI || IS_CAPACITOR,
+  /** B1: manual "Link prüfen" on a card. */
+  checkLiveLink: (l: LectureView) => checkLiveLink(l),
+  moodle: {
+    course: courseDetail,
+    bbbStatus,
+    bbbJoinUrl,
+    pageContent,
+    discussions: forumDiscussions,
+    posts: discussionPosts,
+    reply: replyToPost,
+    newDiscussion,
+    participants,
+    assignments,
+    submissionStatus,
+    submit: submitAssignment,
+  },
 };
 
 export function errorMessage(e: unknown): string {

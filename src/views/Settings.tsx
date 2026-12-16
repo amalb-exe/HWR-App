@@ -292,6 +292,16 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             </div>
           </div>
         )}
+        <Row label="Pflicht-Anwesenheit" hint="Für den Fehlzeiten-Puffer pro Modul (Anwesend/Entschuldigt/Gefehlt auf den Karten)">
+          <div className="flex items-center gap-2 sm:justify-end">
+            <input type="number" min={0} max={100} className={cx(inputClass, "w-24")} defaultValue={settings.attendance_quota ?? "80"} onBlur={(e) => void updateSetting("attendance_quota", String(Math.min(100, Math.max(0, Number(e.target.value) || 80))))} />%
+          </div>
+        </Row>
+        {IS_MOBILE && (
+          <Row label="Fokus-Kurzbefehl (iOS)" hint="Name des Kurzbefehls, den „Fokus an“ startet; „… aus“ zum Beenden. Android schaltet „Nicht stören“ direkt.">
+            <input className={cx(inputClass, "sm:w-48")} defaultValue={settings.focus_shortcut ?? "HWR Fokus"} onBlur={(e) => void updateSetting("focus_shortcut", e.target.value.trim() || "HWR Fokus")} />
+          </Row>
+        )}
       </Card>
 
       <SectionTitle>Studienmodell</SectionTitle>

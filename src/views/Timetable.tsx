@@ -1,5 +1,7 @@
 import { deadlinesOn, parseDual, phaseOn } from "../core/dualStudy";
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, Filter, Loader2, RefreshCw, Share2 } from "lucide-react";
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Copy, Filter, Import, Loader2, RefreshCw, Share2 } from "lucide-react";
+import { DayHints, MilestoneBar } from "../components/LectureExtras";
+import { PATCH_EVENT, PENDING_PATCH_KEY, PatchImport } from "../components/LectureEditor";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import LectureCard from "../components/LectureCard";
 import MailPreview from "../components/MailPreview";
@@ -87,6 +89,20 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
   const [detail, setDetail] = useState<LectureView | null>(null);
   const [mailInfo, setMailInfo] = useState<OverrideInfo | null>(null);
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
+  const [patchText, setPatchText] = useState<string | null>(null);
+
+  // A3: shared course update (?patch=…, hwrapp://patch?d=…) waiting for confirmation.
+  useEffect(() => {
+    const take = () => {
+      const p = sessionStorage.getItem(PENDING_PATCH_KEY);
+      if (!p) return;
+      sessionStorage.removeItem(PENDING_PATCH_KEY);
+      setPatchText(p);
+    };
+    take();
+    window.addEventListener(PATCH_EVENT, take);
+    return () => window.removeEventListener(PATCH_EVENT, take);
+  }, []);
 
   useEffect(() => {
     api.calendarFeedUrl().then(setFeedUrl).catch(() => setFeedUrl(null));
@@ -227,6 +243,10 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
         <Share2 className="h-4 w-4" />
         {!compact && "Teilen"}
       </Button>
+      <Button variant="ghost" onClick={() => { const t = window.prompt("Kurs-Update-Link oder Code einfügen:"); if (t) setPatchText(t); }} title="Kurs-Update (Link/QR-Code) importieren">
+        <Import className="h-4 w-4" />
+        {!compact && "Import"}
+      </Button>
       <Button variant="ghost" onClick={exportIcs} title=".ics exportieren">
         <CalendarPlus className="h-4 w-4" />
         {!compact && ".ics"}
@@ -269,6 +289,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
       <div className="mb-4">
         <NextLectureTimer lectures={lectures} onOpen={openLecture} />
       </div>
+      <MilestoneBar fromTs={Math.floor(weekStart.getTime() / 1000)} />
       {toolbar}
 
       {compact ? (
@@ -299,6 +320,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
             {dateDayKey(selectedDate) === todayKey && " · Heute"}
           </h2>
           <DualDayInfo dayKey={dateDayKey(selectedDate)} />
+          {!onlyChanges && <DayHints day={selectedItems} />}
           {selectedItems.length === 0 ? (
             <Card className="p-4 text-sm text-slate-500 dark:text-neutral-400">{onlyChanges ? "Keine Änderungen an diesem Tag." : "Frei – keine Veranstaltungen."}</Card>
           ) : (
@@ -319,6 +341,15 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
             </Card>
           )}
           <DualWeekInfo days={workdays.map(dateDayKey)} />
+          {!onlyChanges &&
+            workdays.map((d) => {
+              const items = byDay.get(dateDayKey(d)) ?? [];
+              return items.length > 1 ? (
+                <div key={dateDayKey(d)} className="[&>div]:mb-1">
+                  <DayHints day={items} />
+                </div>
+              ) : null;
+            })}
           <div ref={weekPager.ref} style={weekPager.style} {...weekPager.handlers}>
             <WeekGrid days={workdays} byDay={byDay} now={now} onSelect={setDetail} />
           </div>
@@ -358,6 +389,7 @@ export default function Timetable({ onNavigate }: { onNavigate: (v: ViewId) => v
         )}
       </Modal>
       <MailPreview info={mailInfo} onClose={() => setMailInfo(null)} />
+      <PatchImport text={patchText} onClose={() => setPatchText(null)} />
     </div>
   );
 }
