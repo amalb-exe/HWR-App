@@ -83,7 +83,7 @@ function Copilot() {
   }
 
   return (
-    <Card className="space-y-3">
+    <Card className="space-y-3 p-4">
       <SectionTitle>Skript-Copilot</SectionTitle>
       <select className={inputClass} value={fileId} onChange={(e) => setFileId(e.target.value)}>
         <option value="">Skript wählen …</option>
@@ -106,7 +106,7 @@ function Copilot() {
             {res.summary.map((s, i) => (
               <div key={i}>
                 <div className="font-medium">{s.heading}</div>
-                <ul className="list-disc pl-5 text-sm text-slate-300">
+                <ul className="list-disc pl-5 text-sm text-slate-700 dark:text-slate-300">
                   {s.points.map((p, j) => (
                     <li key={j}>{p}</li>
                   ))}
@@ -126,8 +126,8 @@ function Copilot() {
             </Button>
           </div>
           <details>
-            <summary className="cursor-pointer text-sm text-slate-300">{res.cards.length} Karteikarten</summary>
-            <ul className="mt-2 divide-y divide-white/5 text-sm">
+            <summary className="cursor-pointer text-sm text-slate-700 dark:text-slate-300">{res.cards.length} Karteikarten</summary>
+            <ul className="mt-2 divide-y divide-slate-900/5 dark:divide-white/5 text-sm">
               {res.cards.map((c, i) => (
                 <li key={i} className="py-1.5">
                   <b>{c.front}</b> – {c.back}
@@ -266,7 +266,7 @@ function Trainer() {
     const left = run.endTs ? Math.max(0, Math.round((run.endTs - now) / 1000)) : null;
     return (
       <div className="space-y-3">
-        <Card className="sticky top-0 z-10 flex flex-wrap items-center gap-2">
+        <Card className="sticky top-0 z-10 flex flex-wrap items-center gap-2 p-3">
           {left !== null && !run.done && (
             <Badge tone={left < 120 ? "red" : "slate"}>
               <Timer className="mr-1 inline h-3.5 w-3.5" />
@@ -296,7 +296,7 @@ function Trainer() {
             <p className="mb-2 whitespace-pre-wrap text-sm font-medium">{q.text}</p>
             {q.images?.map((u) => <QuestionImage key={u} url={u} />)}
             <AnswerInput q={q} value={run.answers[i]} done={run.done} onChange={(r) => setRun({ ...run, answers: run.answers.map((a, j) => (j === i ? r : a)) })} />
-            {run.done && !isCorrect(q, run.answers[i]) && q.type !== "single" && q.type !== "multi" && q.type !== "tf" && <p className="mt-2 text-xs text-green-300">Lösung: {q.answer.join(" · ")}</p>}
+            {run.done && !isCorrect(q, run.answers[i]) && q.type !== "single" && q.type !== "multi" && q.type !== "tf" && <p className="mt-2 text-xs text-green-700 dark:text-green-300">Lösung: {q.answer.join(" · ")}</p>}
           </Card>
         ))}
       </div>
@@ -305,7 +305,7 @@ function Trainer() {
 
   return (
     <div className="space-y-3">
-      <Card className="space-y-3">
+      <Card className="space-y-3 p-4">
         <SectionTitle>Probeklausur-Trainer</SectionTitle>
         <p className="text-xs text-slate-500">
           Fragen kommen aus deinen <b>abgeschlossenen</b> Moodle-Tests (es wird kein neuer Versuch gestartet) und aus dem KI-Copilot. Alles liegt offline auf dem Gerät.
@@ -327,7 +327,7 @@ function Trainer() {
           <EmptyState icon={<Brain className="h-8 w-8" />} title="Noch keine Fragen" text="Lade Moodle-Tests oder erzeuge Fragen mit dem KI-Copilot aus einem Skript." />
         </Card>
       ) : (
-        <Card className="space-y-3">
+        <Card className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <select className={cx(inputClass, "w-auto flex-1")} value={course} onChange={(e) => setCourse(e.target.value)}>
               <option value="">Alle Kurse ({bank.length} Fragen)</option>
@@ -367,19 +367,19 @@ function Trainer() {
 function Bar({ label, value, max, text, title }: { label: string; value: number; max: number; text: string; title?: string }) {
   return (
     <div className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-2 text-sm" title={title ?? `${label}: ${text}`}>
-      <span className="truncate text-slate-300">{label}</span>
-      <div className="h-2 rounded-full bg-white/5">
+      <span className="truncate text-slate-700 dark:text-slate-300">{label}</span>
+      <div className="h-2 rounded-full bg-slate-900/5 dark:bg-white/5">
         <div className="h-2 rounded-full bg-blue-400" style={{ width: `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%` }} />
       </div>
-      <span className="tabular-nums text-slate-300">{text}</span>
+      <span className="tabular-nums text-slate-700 dark:text-slate-300">{text}</span>
     </div>
   );
 }
 
 function Tile({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <Card className="flex items-center gap-3">
-      <span className="text-blue-300">{icon}</span>
+    <Card className="flex items-center gap-3 p-4">
+      <span className="text-blue-700 dark:text-blue-300">{icon}</span>
       <div>
         <div className="text-xl font-semibold tabular-nums">{value}</div>
         <div className="text-xs text-slate-400">{label}</div>
@@ -421,13 +421,13 @@ function Stats() {
         <Tile icon={<BarChart3 className="h-6 w-6" />} label="Skripte durchgearbeitet" value={String(read)} />
         <Tile icon={<Brain className="h-6 w-6" />} label="Probeklausur-Quote" value={rate === null ? "–" : `${Math.round(rate * 100)} %`} />
       </div>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void updateSetting("study_log", addMinutes(settings.study_log, 30))}><Plus className="h-3.5 w-3.5" /> 30 min</Button>}>Lernzeit (14 Tage)</SectionTitle>
         {days.map((d) => (
           <Bar key={d} label={new Date(`${d}T12:00:00`).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" })} value={log[d] ?? 0} max={Math.max(60, ...days.map((x) => log[x] ?? 0))} text={`${Math.round(((log[d] ?? 0) / 60) * 10) / 10} h`} />
         ))}
       </Card>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle>Anwesenheit pro Modul (Pflicht {quota} %)</SectionTitle>
         {modules.length === 0 ? (
           <p className="text-sm text-slate-400">Markiere im Stundenplan Anwesend/Entschuldigt/Gefehlt.</p>
@@ -435,7 +435,7 @@ function Stats() {
           modules.map((m) => <Bar key={m.t} label={m.t} value={(m.rate ?? 0) * 100} max={100} text={m.rate === null ? "–" : `${Math.round(m.rate * 100)} %`} title={`${m.t}: ${m.present} anwesend, ${m.excused} entschuldigt, ${m.absent} gefehlt · noch ${m.remaining} Fehltermine möglich`} />)
         )}
       </Card>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle>Notenschnitt-Verlauf</SectionTitle>
         {trend.length === 0 ? (
           <p className="text-sm text-slate-400">Noch keine Noten unter Prüfungen erfasst.</p>

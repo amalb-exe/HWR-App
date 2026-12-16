@@ -170,7 +170,7 @@ export default function AiSettings() {
           </div>
         </>
       )}
-      <div className="space-y-1 border-t border-white/5 pt-3">
+      <div className="space-y-1 border-t border-slate-900/5 dark:border-white/5 pt-3">
         <div className="text-sm font-medium">Lokale KI für den Skript-Copilot (Ollama, optional)</div>
         <p className="text-xs text-slate-500">Skripte verlassen das Gerät nicht. Voraussetzung: „ollama serve“ läuft auf diesem Rechner und erlaubt die App-Herkunft (OLLAMA_ORIGINS).</p>
         <div className="flex flex-wrap gap-2">

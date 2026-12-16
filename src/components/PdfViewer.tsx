@@ -39,22 +39,22 @@ function PageTools({ fileId, page, marks, save, color }: { fileId: string; page:
   return (
     <div className="flex flex-wrap items-center gap-1 px-1 pt-1 text-xs">
       <span className="text-slate-500">S. {page}</span>
-      <button className={cx("flex items-center gap-1 rounded px-1.5 py-0.5", starred ? "bg-amber-400/20 text-amber-300" : "text-slate-400 hover:bg-white/5")} onClick={() => save({ ...marks, stars: starred ? marks.stars.filter((p) => p !== page) : [...marks.stars, page] })}>
+      <button className={cx("flex items-center gap-1 rounded px-1.5 py-0.5", starred ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5")} onClick={() => save({ ...marks, stars: starred ? marks.stars.filter((p) => p !== page) : [...marks.stars, page] })}>
         <Star className={cx("h-3.5 w-3.5", starred && "fill-current")} /> Klausurrelevant
       </button>
-      <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-400 hover:bg-white/5" onClick={() => { const t = window.prompt("Notiz zu dieser Seite", marks.notes[page] ?? ""); if (t !== null) save({ ...marks, notes: { ...marks.notes, [page]: t } }); }}>
+      <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5" onClick={() => { const t = window.prompt("Notiz zu dieser Seite", marks.notes[page] ?? ""); if (t !== null) save({ ...marks, notes: { ...marks.notes, [page]: t } }); }}>
         <StickyNote className="h-3.5 w-3.5" /> Notiz
       </button>
-      <button className={cx("flex items-center gap-1 rounded px-1.5 py-0.5", rec ? "bg-red-500/20 text-red-300" : "text-slate-400 hover:bg-white/5")} onClick={() => void record().catch(() => window.alert("Mikrofon nicht verfügbar"))}>
+      <button className={cx("flex items-center gap-1 rounded px-1.5 py-0.5", rec ? "bg-red-500/20 text-red-700 dark:text-red-300" : "text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5")} onClick={() => void record().catch(() => window.alert("Mikrofon nicht verfügbar"))}>
         {rec ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />} {rec ? "Stopp" : "Sprachnotiz"}
       </button>
       {audioUrl && <audio src={audioUrl} controls className="h-7 max-w-48" />}
       {(marks.hl[page]?.length ?? 0) > 0 && (
-        <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-400 hover:bg-white/5" onClick={() => save({ ...marks, hl: { ...marks.hl, [page]: [] } })}>
+        <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-400 hover:bg-slate-900/5 dark:hover:bg-white/5" onClick={() => save({ ...marks, hl: { ...marks.hl, [page]: [] } })}>
           <Trash2 className="h-3.5 w-3.5" /> Markierungen
         </button>
       )}
-      {marks.notes[page] && <p className="w-full whitespace-pre-wrap rounded bg-amber-300/10 px-2 py-1 text-amber-100">{marks.notes[page]}</p>}
+      {marks.notes[page] && <p className="w-full whitespace-pre-wrap rounded bg-amber-300/10 px-2 py-1 text-amber-900 dark:text-amber-100">{marks.notes[page]}</p>}
       <span className="sr-only">{color}</span>
     </div>
   );
@@ -165,8 +165,8 @@ export default function PdfViewer({ blob, page: target, fileId }: { blob: Blob; 
       ) : (
         <>
           {marks && (
-            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-lg bg-slate-900/90 p-1.5 text-xs backdrop-blur">
-              <button className={cx("flex items-center gap-1 rounded px-2 py-1", onlyStars ? "bg-amber-400/20 text-amber-300" : "text-slate-300 hover:bg-white/5")} onClick={() => setOnlyStars((v) => !v)}>
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-lg bg-white/90 p-1.5 text-xs shadow-sm backdrop-blur dark:bg-slate-900/90">
+              <button className={cx("flex items-center gap-1 rounded px-2 py-1", onlyStars ? "bg-amber-400/20 text-amber-700 dark:text-amber-300" : "text-slate-700 dark:text-slate-300 hover:bg-slate-900/5 dark:hover:bg-white/5")} onClick={() => setOnlyStars((v) => !v)}>
                 <Star className="h-3.5 w-3.5" /> Nur Kernfolien ({marks.stars.length})
               </button>
               <span className="ml-auto text-slate-500">Marker:</span>

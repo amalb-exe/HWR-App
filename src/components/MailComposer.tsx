@@ -35,10 +35,10 @@ function Recipients({ label, value, onChange, contacts }: { label: string; value
     setText("");
   };
   return (
-    <label className="flex flex-wrap items-center gap-1 border-b border-white/10 py-1.5 text-sm">
+    <label className="flex flex-wrap items-center gap-1 border-b border-slate-900/10 py-1.5 text-sm dark:border-white/10">
       <span className="w-10 shrink-0 text-xs text-slate-500">{label}</span>
       {value.map((a) => (
-        <span key={a} className={cx("flex items-center gap-1 rounded-full px-2 py-0.5 text-xs", validAddr(a) ? "bg-blue-500/15 text-blue-200" : "bg-red-500/15 text-red-200")}>
+        <span key={a} className={cx("flex items-center gap-1 rounded-full px-2 py-0.5 text-xs", validAddr(a) ? "bg-blue-500/15 text-blue-800 dark:text-blue-200" : "bg-red-500/15 text-red-700 dark:text-red-200")}>
           {a}
           <button type="button" onClick={() => onChange(value.filter((x) => x !== a))} aria-label={`${a} entfernen`}>
             <X className="h-3 w-3" />
@@ -162,7 +162,7 @@ export default function MailComposer() {
             <Recipients label="Bcc" value={bcc} onChange={setBcc} contacts={contacts} />
           </>
         ) : (
-          <button type="button" className="text-xs text-blue-300" onClick={() => setShowCc(true)}>
+          <button type="button" className="text-xs text-blue-700 dark:text-blue-300" onClick={() => setShowCc(true)}>
             Cc/Bcc hinzufügen
           </button>
         )}
@@ -192,17 +192,17 @@ export default function MailComposer() {
           )}
         </div>
         {mode === "html" ? (
-          <div ref={editor} contentEditable suppressContentEditableWarning className={cx(inputClass, "min-h-48 max-h-[45vh] overflow-y-auto break-words [&_a]:text-blue-300 [&_blockquote]:border-l-2 [&_blockquote]:border-white/20 [&_blockquote]:pl-2")} />
+          <div ref={editor} contentEditable suppressContentEditableWarning className={cx(inputClass, "min-h-48 break-words sm:max-h-[45vh] sm:overflow-y-auto [&_a]:text-blue-700 dark:[&_a]:text-blue-300 [&_blockquote]:border-l-2 [&_blockquote]:border-slate-900/20 dark:[&_blockquote]:border-white/20 [&_blockquote]:pl-2")} />
         ) : (
           <textarea className={cx(inputClass, "min-h-48")} value={plainText} onChange={(e) => setPlainText(e.target.value)} />
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-slate-300 hover:bg-white/5">
+          <label className="flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-900/5 dark:text-slate-300 dark:hover:bg-white/5">
             <Paperclip className="h-4 w-4" /> Anhang
             <input type="file" multiple className="hidden" onChange={(e) => setFiles((f) => [...f, ...Array.from(e.target.files ?? [])])} />
           </label>
           {files.map((f) => (
-            <span key={f.name + f.size} className="flex items-center gap-1 rounded-full bg-white/5 px-2 py-0.5 text-xs">
+            <span key={f.name + f.size} className="flex items-center gap-1 rounded-full bg-slate-900/5 px-2 py-0.5 text-xs dark:bg-white/5">
               {f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)
               <button type="button" onClick={() => setFiles((x) => x.filter((y) => y !== f))} aria-label="Anhang entfernen"><X className="h-3 w-3" /></button>
             </span>

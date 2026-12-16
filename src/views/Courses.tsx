@@ -371,7 +371,7 @@ function ParticipantList({ courseId }: { courseId: number }) {
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
               <span className="text-xs text-slate-500">{[...p.roles, ...p.groups].join(" · ")}</span>
               <button aria-label={isPinned(p.id) ? "Lernpartner lösen" : "Als Lernpartner anpinnen"} title="Lernpartner anpinnen" onClick={() => togglePin({ id: p.id, name: p.name, courseId })}>
-                <Pin className={cx("h-4 w-4", isPinned(p.id) ? "fill-current text-amber-300" : "text-slate-500")} />
+                <Pin className={cx("h-4 w-4", isPinned(p.id) ? "fill-current text-amber-500 dark:text-amber-300" : "text-slate-500")} />
               </button>
               <button aria-label={`Nachricht an ${p.name}`} title="Moodle-Nachricht" onClick={() => startChat({ userId: p.id, name: p.name })}>
                 <MessageCircle className="h-4 w-4 text-slate-400" />

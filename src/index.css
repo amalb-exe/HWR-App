@@ -113,10 +113,11 @@ body,
   overflow-x: clip;
   max-width: 100%;
 }
-main {
+main,
+.scroll-area {
   overflow-wrap: anywhere;
 }
-main :where(.flex, .grid) > :not(button) {
+:where(main, .scroll-area) :where(.flex, .grid) > :not(button) {
   min-width: 0;
 }
 img,
@@ -144,6 +145,99 @@ input[type="time"] {
 }
 .touch-pan-y {
   touch-action: pan-y;
+}
+
+/* ---- Interaction system (checked by scripts/ui-audit.js) ---- */
+@layer base {
+  :where(button, a[href], [role="button"], [role="tab"], summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--color-blue-500);
+    outline-offset: 2px;
+  }
+  @media (pointer: coarse) {
+    :where(button, a[href], [role="button"], [role="tab"], summary, label:has(> input[type="checkbox"], > input[type="radio"])) {
+      position: relative;
+    }
+  }
+}
+@media (pointer: coarse) {
+  /* ≥ 44 × 44 px hit area on touch screens without changing the visual size. */
+  :where(button, a[href], [role="button"], [role="tab"], summary, label:has(> input[type="checkbox"], > input[type="radio"]))::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* 44 px fields; 16 px text keeps iOS from zooming into focused inputs. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Light mode: mid-tone text colours are darkened to reach AA (4.5:1) on the light glass surfaces. */
+@layer utilities {
+  :where(html:not(.dark)) :is(.text-slate-400, .text-slate-500, .text-gray-500) {
+    color: oklch(0.49 0.046 257);
+  }
+  :where(html:not(.dark)) :is(.text-blue-500, .text-blue-600) {
+    color: var(--color-blue-700);
+  }
+  :where(html:not(.dark)) .text-green-600 {
+    color: var(--color-green-700);
+  }
+  :where(html:not(.dark)) .text-red-600 {
+    color: var(--color-red-700);
+  }
+  :where(html:not(.dark)) :is(.text-amber-500, .text-amber-600) {
+    color: var(--color-amber-700);
+  }
+  :where(html:not(.dark)) .text-amber-700 {
+    color: var(--color-amber-800);
+  }
+  :where(html:not(.dark)) :is(.text-orange-500, .text-orange-600) {
+    color: var(--color-orange-700);
+  }
+  :where(html:not(.dark)) :is(.text-purple-500, .text-violet-500) {
+    color: var(--color-purple-700);
+  }
+}
+
+/* Dark mode: light-only text colours (no dark: variant) get their AA-contrast dark counterpart. */
+@layer utilities {
+  :where(.dark) :is(.text-slate-500, .text-gray-500):not([class*="dark:text-"]) {
+    color: var(--color-slate-400);
+  }
+  :where(.dark) .text-slate-600:not([class*="dark:text-"]) {
+    color: var(--color-slate-300);
+  }
+  :where(.dark) .text-slate-900:not([class*="dark:text-"]) {
+    color: var(--color-neutral-100);
+  }
+  :where(.dark) :is(.text-blue-500, .text-blue-600, .text-blue-700):not([class*="dark:text-"]) {
+    color: var(--color-blue-400);
+  }
+  :where(.dark) :is(.text-red-500, .text-red-600):not([class*="dark:text-"]) {
+    color: var(--color-red-400);
+  }
+  :where(.dark) .text-green-600:not([class*="dark:text-"]) {
+    color: var(--color-green-400);
+  }
+  :where(.dark) .text-amber-600:not([class*="dark:text-"]) {
+    color: var(--color-amber-400);
+  }
+  :where(.dark) :is(.text-orange-500, .text-orange-600):not([class*="dark:text-"]) {
+    color: var(--color-orange-400);
+  }
+  :where(.dark) :is(.text-purple-500, .text-violet-500):not([class*="dark:text-"]) {
+    color: var(--color-purple-400);
+  }
 }
 .scroll-area::-webkit-scrollbar {
   width: 10px;

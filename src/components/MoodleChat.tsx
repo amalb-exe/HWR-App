@@ -4,7 +4,7 @@ import type { Conversation } from "../core/moodleCourse";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
 import { useData } from "../lib/store";
-import { Badge, Button, Card, EmptyState, cx, inputClass } from "./ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner, Skeleton, cx, inputClass } from "./ui";
 
 export interface Partner {
   id: number;
@@ -67,7 +67,7 @@ function Thread({ conv, onBack }: { conv: { convId?: number; userId?: number; na
   }
 
   return (
-    <Card className="flex h-[70dvh] flex-col gap-2">
+    <Card className="flex h-[70dvh] flex-col gap-2 p-3">
       <div className="flex items-center gap-2">
         <Button variant="ghost" className="px-2 py-1" onClick={onBack} aria-label="Zurück">
           <ArrowLeft className="h-4 w-4" />
@@ -75,9 +75,9 @@ function Thread({ conv, onBack }: { conv: { convId?: number; userId?: number; na
         <b className="truncate">{conv.name}</b>
       </div>
       <div className="scroll-area min-h-0 flex-1 space-y-1.5">
-        {msgs === null && <Loader2 className="mx-auto h-5 w-5 animate-spin" />}
+        {msgs === null && <Skeleton rows={4} />}
         {msgs?.map((m) => (
-          <div key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-1.5 text-sm", m.mine ? "ml-auto bg-blue-600 text-white" : "bg-white/10")}>
+          <div key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-1.5 text-sm", m.mine ? "ml-auto bg-blue-600 text-white" : "bg-slate-900/10 dark:bg-white/10")}>
             <div className="whitespace-pre-wrap break-words">{m.text}</div>
             <div className="text-right text-[10px] opacity-60">{fmtDateTime(m.ts)}</div>
           </div>
@@ -85,7 +85,7 @@ function Thread({ conv, onBack }: { conv: { convId?: number; userId?: number; na
         {msgs?.length === 0 && <p className="text-center text-sm text-slate-500">Noch keine Nachrichten.</p>}
         <div ref={end} />
       </div>
-      {err && <p className="text-xs text-red-300">{err}</p>}
+      {err && <p className="text-xs text-red-700 dark:text-red-300">{err}</p>}
       <div className="flex gap-2">
         <input className={cx(inputClass, "flex-1")} placeholder="Nachricht …" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void send()} />
         <Button variant="primary" onClick={() => void send()} disabled={busy} aria-label="Senden">
@@ -123,25 +123,29 @@ export function Messages() {
   return (
     <div className="space-y-3">
       {pins.length > 0 && (
-        <Card className="space-y-1">
+        <Card className="space-y-1 p-3">
           <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Angepinnte Lernpartner</div>
           {pins.map((p) => (
-            <button key={p.id} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-white/5" onClick={() => setOpen({ userId: p.id, name: p.name })}>
-              <Pin className="h-4 w-4 fill-current text-amber-300" /> {p.name}
+            <button key={p.id} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-900/5 dark:hover:bg-white/5" onClick={() => setOpen({ userId: p.id, name: p.name })}>
+              <Pin className="h-4 w-4 fill-current text-amber-500 dark:text-amber-300" /> {p.name}
               <MessageCircle className="ml-auto h-4 w-4 text-slate-400" />
             </button>
           ))}
         </Card>
       )}
-      <Card className="divide-y divide-white/5">
+      <Card className="divide-y divide-slate-900/5 px-4 py-2 dark:divide-white/5">
         <div className="flex items-center justify-between pb-2">
           <span className="text-sm font-medium">Moodle-Nachrichten</span>
           <Button variant="ghost" className="px-2 py-1" onClick={load} aria-label="Aktualisieren">
             <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
-        {err && <p className="py-2 text-sm text-red-300">{err}</p>}
-        {list === null && !err && <Loader2 className="mx-auto my-3 h-5 w-5 animate-spin" />}
+        {err && (
+          <div className="py-2">
+            <ErrorBanner onRetry={load}>{err}</ErrorBanner>
+          </div>
+        )}
+        {list === null && !err && <Skeleton rows={3} className="py-2" />}
         {list?.length === 0 && <EmptyState icon={<MessageCircle className="h-8 w-8" />} title="Keine Unterhaltungen" text="Schreibe Kommiliton:innen über Kurse › Teilnehmer an." />}
         {list?.map((c) => (
           <button key={c.id} className="flex w-full items-center gap-2 py-2 text-left text-sm" onClick={() => setOpen({ convId: c.id, userId: c.userId ?? undefined, name: c.name })}>

@@ -7,6 +7,16 @@ import { applyTheme } from "./lib/platform";
 
 applyTheme(undefined);
 
+// Vertical scrollers never scroll sideways (focus/scrollIntoView could otherwise shift a view on iOS).
+document.addEventListener(
+  "scroll",
+  (e) => {
+    const t = e.target;
+    if (t instanceof HTMLElement && t.scrollLeft !== 0 && t.classList.contains("scroll-area")) t.scrollLeft = 0;
+  },
+  { capture: true, passive: true },
+);
+
 // The service worker (offline cache + background sync) is only used by the web/PWA build;
 // inside Tauri the app is served from the bundle anyway.
 if (!IS_TAURI && !IS_CAPACITOR && import.meta.env.MODE !== "mobile" && "serviceWorker" in navigator && import.meta.env.PROD) {

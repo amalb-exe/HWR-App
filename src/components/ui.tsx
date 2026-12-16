@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -54,8 +54,8 @@ export function Badge({ tone = "slate", children, className }: { tone?: BadgeTon
     amber: "bg-amber-500/15 text-amber-800 ring-amber-500/25 dark:text-amber-300",
     blue: "bg-blue-500/12 text-blue-700 ring-blue-500/25 dark:text-blue-300",
     purple: "bg-purple-500/12 text-purple-700 ring-purple-500/25 dark:text-purple-300",
-    teal: "bg-teal-500/12 text-teal-700 ring-teal-500/25 dark:text-teal-300",
-    green: "bg-green-500/12 text-green-700 ring-green-500/25 dark:text-green-300",
+    teal: "bg-teal-500/12 text-teal-800 ring-teal-500/25 dark:text-teal-300",
+    green: "bg-green-500/12 text-green-800 ring-green-500/25 dark:text-green-300",
     slate: "bg-slate-500/10 text-slate-700 ring-slate-500/20 dark:text-neutral-300",
   };
   return (
@@ -116,6 +116,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const { dy, handlers } = useSheetDrag(onClose);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -127,15 +128,26 @@ export function Modal({
       document.body.style.overflow = prev;
     };
   }, [open, onClose]);
+  // Keyboard users land inside the dialog and return to where they were when it closes.
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+    return () => before?.focus?.({ preventScroll: true });
+  }, [open]);
 
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
       <div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
         onClick={(e) => e.stopPropagation()}
         style={dy ? { transform: `translate3d(0, ${dy}px, 0)`, transition: "none" } : undefined}
         className={cx(
-          "glass-strong animate-fade-up flex max-h-[90dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-2xl border border-white/40 shadow-2xl transition-transform sm:rounded-2xl dark:border-white/10",
+          "glass-strong animate-fade-up flex max-h-[90dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-2xl outline-none border border-white/40 shadow-2xl transition-transform sm:rounded-2xl dark:border-white/10",
           wide ? "sm:max-w-5xl" : "sm:max-w-xl",
         )}
       >
@@ -152,6 +164,32 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Placeholder rows while a list loads. */
+export function Skeleton({ rows = 3, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={cx("space-y-2", className)} aria-busy="true" aria-label="Wird geladen">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="h-9 animate-pulse rounded-xl bg-slate-900/5 motion-reduce:animate-none dark:bg-white/5" style={{ width: `${100 - (i % 3) * 12}%` }} />
+      ))}
+    </div>
+  );
+}
+
+/** Inline error with optional retry – one look in every view. */
+export function ErrorBanner({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) {
+  return (
+    <div role="alert" className="flex items-start gap-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-200">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="min-w-0 flex-1">{children}</div>
+      {onRetry && (
+        <button onClick={onRetry} className="shrink-0 font-medium underline">
+          Erneut versuchen
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -189,7 +227,7 @@ export function Segmented<T extends string>({
           )}
         >
           {o.label}
-          {o.count != null && <span className="ml-1.5 opacity-60">{o.count}</span>}
+          {o.count != null && <span className="ml-1.5 font-normal tabular-nums">{o.count}</span>}
         </button>
       ))}
     </div>

@@ -256,10 +256,10 @@ function FileRow({
           <div className="truncate text-sm font-medium">{f.filename}</div>
           <div className="flex items-center gap-2 truncate text-xs text-slate-500 dark:text-neutral-400">
             {text && !text.error && text.title && text.title !== f.filename.replace(/\.[^.]+$/, "") && <span className="truncate">„{text.title}“</span>}
-            {text && !text.error && text.pages > 0 && <span>{text.pages} S.</span>}
+            {text && !text.error && text.pages > 0 && <span className="shrink-0">{text.pages} S.</span>}
             {!text && f.moduleName !== f.filename && <span className="truncate">{f.moduleName}</span>}
-            {f.size > 0 && <span>{fmtSize(f.size)}</span>}
-            {f.timeModified > 0 && <span>{fmtDate(f.timeModified)}</span>}
+            {f.size > 0 && <span className="shrink-0">{fmtSize(f.size)}</span>}
+            {f.timeModified > 0 && <span className="shrink-0">{fmtDate(f.timeModified)}</span>}
             {f.cachedTs && (
               <span className="flex items-center gap-0.5 text-green-600">
                 <HardDriveDownload className="h-3 w-3" /> offline

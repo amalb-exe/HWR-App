@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CAMPUS_STOPS, departures, parseBvg, searchStops, type BvgConfig, type Departure, type Stop } from "../core/bvg";
 import { fmtTime } from "../lib/format";
 import { useData } from "../lib/store";
-import { Button, Card, SectionTitle, cx, inputClass } from "./ui";
+import { Button, Card, SectionTitle, Skeleton, cx, inputClass } from "./ui";
 
 /** Live departures (BVG/VBB) at the campus stops, with delays and cancellations. */
 export default function BvgDepartures() {
@@ -52,7 +52,7 @@ export default function BvgDepartures() {
                 <TrainFront className="h-4 w-4 text-yellow-600" /> {s.name}
               </div>
               {d === undefined ? (
-                <div className="text-xs text-slate-500">Lädt …</div>
+                <Skeleton rows={2} />
               ) : typeof d === "string" ? (
                 <div className="text-xs text-slate-500">Keine Verbindung zur BVG-Auskunft.</div>
               ) : (

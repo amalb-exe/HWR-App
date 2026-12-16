@@ -108,7 +108,7 @@ const GITHUB = "https://github.com/philipptiendatnguyen";
 /** Subtle developer credit at the end of the scrollable content (not fixed). */
 function DevCredit() {
   return (
-    <p className="pointer-events-none mt-10 text-center text-[11px] lowercase text-slate-500/60 dark:text-neutral-400/50">
+    <p className="pointer-events-none mt-10 text-center text-[11px] lowercase text-slate-500 dark:text-neutral-400">
       <a
         href={GITHUB}
         target="_blank"
@@ -151,6 +151,12 @@ export default function Layout({
   const { syncing, progress } = useData();
   const [moreOpen, setMoreOpen] = useState(false);
   const closeMore = useCallback(() => setMoreOpen(false), []);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMoreOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
   const moreDrag = useSheetDrag(closeMore);
   const current = NAV.find((n) => n.id === view);
 
@@ -221,6 +227,9 @@ export default function Layout({
         {moreOpen && (
           <div className="fixed inset-0 z-40 flex items-end bg-black/30 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Weitere Bereiche"
               className="glass-strong animate-fade-up max-h-[90dvh] w-full overflow-y-auto rounded-t-2xl p-3 pb-[calc(12px+env(safe-area-inset-bottom))]"
               style={moreDrag.dy ? { transform: `translate3d(0, ${moreDrag.dy}px, 0)` } : undefined}
               onClick={(e) => e.stopPropagation()}

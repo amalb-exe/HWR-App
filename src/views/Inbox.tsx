@@ -2,7 +2,7 @@ import { ArrowDownToLine, CalendarPlus, Check, ExternalLink, Forward, Inbox as I
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MailBody from "../components/MailBody";
 import { compose } from "../components/MailComposer";
-import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type BadgeTone } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner, Modal, Segmented, Skeleton, cx, inputClass, type BadgeTone } from "../components/ui";
 import type { MailMetaRow } from "../core/db";
 import { suggestFromMail } from "../core/overrides";
 import type { MailItem, ManualLecture } from "../core/types";
@@ -345,11 +345,11 @@ export default function Inbox() {
       </div>
       <Modal open={sent !== null} onClose={() => setSent(null)} title="Gesendet">
         {sent === "loading" ? (
-          <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+          <Skeleton rows={4} />
         ) : typeof sent === "string" ? (
-          <p className="text-sm text-red-300">{sent}</p>
+          <ErrorBanner>{sent}</ErrorBanner>
         ) : (
-          <ul className="divide-y divide-white/5 text-sm">
+          <ul className="divide-y divide-slate-900/5 dark:divide-white/5 text-sm">
             {(sent ?? []).map((m) => (
               <li key={m.id} className="py-2">
                 <div className="truncate font-medium">{m.subject || "(kein Betreff)"}</div>
@@ -372,7 +372,7 @@ export default function Inbox() {
             )}
           >
             {label}
-            {value !== "alle" && <span className="ml-1 opacity-70">{items.filter(PILL_TEST[value]).length}</span>}
+            {value !== "alle" && <span className="ml-1 font-normal tabular-nums">{items.filter(PILL_TEST[value]).length}</span>}
           </button>
         ))}
       </div>

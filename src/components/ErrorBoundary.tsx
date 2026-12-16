@@ -22,7 +22,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode; rese
     if (!this.state.error) return this.props.children;
     return (
       <Card className="flex flex-col items-start gap-3 p-4 text-sm">
-        <div className="flex items-center gap-2 font-semibold text-red-300">
+        <div className="flex items-center gap-2 font-semibold text-red-700 dark:text-red-300">
           <AlertTriangle className="h-5 w-5" /> Diese Ansicht konnte nicht angezeigt werden
         </div>
         <code className="break-all text-xs text-slate-400">{this.state.error.message}</code>

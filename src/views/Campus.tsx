@@ -85,7 +85,7 @@ function Rooms() {
   const free = freeRooms(slots, weekdayOfKey(berlinDateKey(now)), h * 60 + m, campus);
 
   return (
-    <Card className="space-y-3">
+    <Card className="space-y-3 p-4">
       <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={load} disabled={busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} VVZ laden</Button>}>
         Freier Lernraum jetzt
       </SectionTitle>
@@ -96,7 +96,7 @@ function Rooms() {
       {free.length === 0 ? (
         <p className="text-sm text-slate-400">{slots.length ? "Gerade kein freier Raum bekannt." : "Erst „VVZ laden“ tippen."}</p>
       ) : (
-        <ul className="divide-y divide-white/5">
+        <ul className="divide-y divide-slate-900/5 dark:divide-white/5">
           {free.slice(0, 40).map((r) => {
             const info = roomInfo(r.room);
             return (
@@ -139,7 +139,7 @@ function Deadlines() {
   const save = (manual: typeof store.manual) => void updateSetting("sam_deadlines", JSON.stringify({ ...store, manual }));
 
   return (
-    <Card className="space-y-3">
+    <Card className="space-y-3 p-4">
       <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={refresh} disabled={busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Prüfen</Button>}>
         Anmelde- & Rücktrittsfristen
       </SectionTitle>
@@ -147,7 +147,7 @@ function Deadlines() {
         Wird alle 6 h aus S.A.M. (Prüfungen, Kursbelegung) gelesen{store.checkedTs ? `, zuletzt ${fmtDateTime(store.checkedTs)}` : ""}. Erinnerung 72 h, 24 h und 6 h vor Ablauf.
       </p>
       {store.open.length > 0 && (
-        <div className="rounded-lg bg-red-500/10 p-2 text-sm text-red-200">
+        <div className="rounded-lg bg-red-500/10 p-2 text-sm text-red-800 dark:text-red-200">
           <b>Offene Pflichtmodul-Anmeldungen:</b>
           <ul className="list-disc pl-5">
             {store.open.map((o) => (
@@ -156,7 +156,7 @@ function Deadlines() {
           </ul>
         </div>
       )}
-      <ul className="divide-y divide-white/5">
+      <ul className="divide-y divide-slate-900/5 dark:divide-white/5">
         {list.map((d) => {
           const h = (d.ts - Date.now() / 1000) / 3600;
           return (
@@ -232,7 +232,7 @@ function Print() {
 
   return (
     <div className="space-y-3">
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => openUrl(FOLLOWME_INFO)}><ExternalLink className="h-3.5 w-3.5" /> HWR-IT</Button>}>FollowMe-Drucker</SectionTitle>
         <p className="text-xs text-slate-500">
           Drucken auf die Warteschlange „HWR FollowMe“, abrufen an jedem FollowMe-Gerät mit der CampusCard (Guthaben, Aufträge 14 Tage gespeichert). Die ServiceCard ist für Mitarbeitende.
@@ -240,12 +240,12 @@ function Print() {
         {(Object.keys(CAMPUSES) as CampusId[]).map((c) => (
           <div key={c}>
             <div className="mt-2 flex items-center gap-2 text-sm font-medium">
-              <MapPin className="h-4 w-4 text-blue-300" /> {CAMPUSES[c].name}
-              <button className="text-xs text-blue-300" onClick={() => openUrl(mapsLinks(c).google)}>
+              <MapPin className="h-4 w-4 text-blue-700 dark:text-blue-300" /> {CAMPUSES[c].name}
+              <button className="text-xs text-blue-700 dark:text-blue-300" onClick={() => openUrl(mapsLinks(c).google)}>
                 Karte
               </button>
             </div>
-            <ul className="ml-6 text-sm text-slate-300">
+            <ul className="ml-6 text-sm text-slate-700 dark:text-slate-300">
               {printers.map((p, i) =>
                 p.campus === c ? (
                   <li key={i} className="flex items-center gap-2">
@@ -273,7 +273,7 @@ function Print() {
           </Button>
         </div>
       </Card>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle>Skript drucken</SectionTitle>
         <p className="text-xs text-slate-500">
           Am Laptop im HWR-Netz: Skript öffnen und auf „HWR FollowMe“ drucken. Unterwegs: per E-Mail an eine Druck-Adresse senden (falls du eine nutzt) – markierte Kernfolien stehen als Seitenauswahl in der Mail.
@@ -319,7 +319,7 @@ function Praxis() {
 
   return (
     <div className="space-y-3">
-      <Card className="space-y-3">
+      <Card className="space-y-3 p-4">
         <SectionTitle>Arbeitszeit</SectionTitle>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
           <input type="date" className={inputClass} value={day} onChange={(e) => setDay(e.target.value)} />
@@ -341,7 +341,7 @@ function Praxis() {
           )}
         </div>
       </Card>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle>Monatlicher Tätigkeitsnachweis</SectionTitle>
         <div className="flex flex-wrap gap-2">
           <input type="month" className={cx(inputClass, "w-auto")} value={month} onChange={(e) => setMonth(e.target.value)} />
@@ -356,7 +356,7 @@ function Praxis() {
           {monthRows(log, month).length} Tage erfasst · Saldo im Monat {fmtMin(balance(log, target, month))} h
         </p>
       </Card>
-      <Card className="space-y-2">
+      <Card className="space-y-2 p-4">
         <SectionTitle>
           <Briefcase className="mr-1 inline h-4 w-4" /> Praxisberichte & Projektarbeiten
         </SectionTitle>

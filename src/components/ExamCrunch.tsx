@@ -29,7 +29,7 @@ export default function ExamCrunch() {
   const rate = bankRate(parseBank(settings.quiz_bank));
 
   return (
-    <Card className="mt-4 space-y-3 ring-1 ring-orange-500/30">
+    <Card className="mt-4 space-y-3 p-4 ring-1 ring-orange-500/30">
       <SectionTitle
         right={
           <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => void updateSetting("crunch_mode", mode === "on" ? "auto" : "off")} title="Exam Crunch ausblenden">
@@ -48,7 +48,7 @@ export default function ExamCrunch() {
           Ziel <input className={cx(inputClass, "w-16 py-0.5")} defaultValue={target.toFixed(1).replace(".", ",")} onBlur={(e) => void updateSetting("grade_target", e.target.value.replace(",", "."))} />
         </label>
       </div>
-      <ul className="divide-y divide-white/5 text-sm">
+      <ul className="divide-y divide-slate-900/5 dark:divide-white/5 text-sm">
         {upcoming.slice(0, 6).map((e) => {
           const plan = plans.find((p) => p.examDate === e.exam_date || p.courseName.toLowerCase().includes(e.module.toLowerCase().slice(0, 12)));
           const open = plan ? schedule(plan, today).days.reduce((s, d) => s + d.sessions.filter((x) => x.kind !== "puffer").length, 0) : null;
