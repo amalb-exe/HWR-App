@@ -236,3 +236,89 @@ export async function oxCheck(): Promise<string> {
   const rows: Json[] = (await apiGet("mail", [["action", "all"], ["folder", INBOX], ["columns", "600"], ["limit", "0,5"]])) ?? [];
   return `Webmail verbunden – Posteingang lesbar (${rows.length} neueste Nachricht${rows.length === 1 ? "" : "en"} geprüft)`;
 }
+
+// ------------------------------------------------------------------ compose / send
+
+export interface OutgoingMail {
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  /** HTML body (rich editor) – plain text is derived by Open-Xchange. */
+  html: string;
+  plain: boolean;
+  files: Array<{ name: string; type: string; data: Uint8Array }>;
+  /** "folder/id" of the mail answered or forwarded. */
+  msgref?: string;
+  sendtype?: 0 | 1 | 2;
+}
+
+const addrList = (xs: string[]) => xs.filter(Boolean).map((a) => {
+  const m = /^(.*?)\s*<([^>]+)>$/.exec(a.trim());
+  return m ? [m[1].replace(/^"|"$/g, ""), m[2]] : [null, a.trim()];
+});
+
+/** Prepared reply/forward from Open-Xchange (recipients, "Re:"/"Fwd:" subject, quoted body). */
+export async function oxPrepare(mailId: string, kind: "reply" | "replyall" | "forward"): Promise<{ to: string[]; cc: string[]; subject: string; html: string; msgref: string }> {
+  const m = /^ox:(.+)\/([^/]+)$/.exec(mailId);
+  if (!m) throw new MailError("Keine Webmail-Nachricht");
+  const action = kind === "forward" ? "forward" : "reply";
+  const params: Array<[string, string]> = [["action", action], ["folder", m[1]], ["id", m[2]], ["view", "html"]];
+  if (kind === "replyall") params[0] = ["action", "replyall"];
+  const d: Json = await apiGet("mail", params);
+  const fmt = (list: Json): string[] =>
+    (Array.isArray(list) ? list : []).map((p: Json) => (Array.isArray(p) ? (p[0] ? `${p[0]} <${p[1]}>` : String(p[1] ?? "")) : "")).filter(Boolean);
+  const part = ((d?.attachments as Json[]) ?? []).find((a) => typeof a.content === "string");
+  return { to: fmt(d?.to), cc: fmt(d?.cc), subject: String(d?.subject ?? ""), html: part ? String(part.content) : "", msgref: `${m[1]}/${m[2]}` };
+}
+
+/** Sends (or with `draft` saves in Entwürfe) via Open-Xchange; the server files sent mails in "Gesendet". */
+export async function oxSend(mail: OutgoingMail, draft = false): Promise<void> {
+  const c = await session.credentials();
+  const own = c.username.includes("@") ? c.username : `${c.username}@stud.hwr-berlin.de`;
+  const json: Json = {
+    from: [[null, own]],
+    to: addrList(mail.to),
+    cc: addrList(mail.cc),
+    bcc: addrList(mail.bcc),
+    subject: mail.subject,
+    priority: "3",
+    attachments: [{ content_type: mail.plain ? "text/plain" : "ALTERNATIVE", content: mail.html }],
+    ...(mail.msgref ? { msgref: mail.msgref, sendtype: mail.sendtype ?? 1 } : {}),
+    ...(draft ? { flags: 4 } : {}),
+  };
+  let retried = false;
+  for (;;) {
+    const sid = session.oxSession ?? (await oxLogin());
+    const res = await transport().request({
+      method: "POST",
+      url: withQuery(`${OX_API}/mail`, [["action", "new"], ["force_json_response", "true"], ["session", sid]]),
+      multipart: [
+        { name: "json_0", value: JSON.stringify(json) },
+        ...mail.files.map((f, i) => ({ name: `file_${i}`, filename: f.name, type: f.type || "application/octet-stream", data: f.data })),
+      ],
+      headers: { accept: "application/json" },
+    });
+    const v: Json = parseJson(res.body);
+    const code = typeof v?.code === "string" ? v.code : "";
+    if (!retried && (res.status === 401 || res.status === 403 || RELOGIN_CODE_RE.test(code))) {
+      session.oxSession = null;
+      retried = true;
+      continue;
+    }
+    if (res.status >= 400) throw new MailError(`Webmail HTTP ${res.status}`);
+    if (v?.error !== undefined) throw new MailError(`${v.error_desc ?? v.error}${code ? ` (${code})` : ""}`);
+    return;
+  }
+}
+
+/** Latest sent mails (folder from the Open-Xchange defaults). */
+export async function oxSent(max = 30): Promise<Array<{ id: string; to: string; subject: string; ts: number }>> {
+  const folders: Json = await apiGet("config/modules/mail/defaultFolder", []);
+  const sent = typeof folders?.sent === "string" ? folders.sent : "default0/Sent";
+  const rows: Json[] = (await apiGet("mail", [["action", "all"], ["folder", sent], ["columns", "600,601,604,607,610"], ["sort", "610"], ["order", "desc"], ["limit", `0,${max}`]])) ?? [];
+  return rows.filter(Array.isArray).map((r: Json[]) => {
+    const p: Json[] = Array.isArray(r[2]) && Array.isArray(r[2][0]) ? r[2][0] : [];
+    return { id: `ox:${r[1]}/${r[0]}`, to: String(p[0] || p[1] || ""), subject: String(r[3] ?? ""), ts: Math.floor(Number(r[4] ?? 0) / 1000) };
+  });
+}

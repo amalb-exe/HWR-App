@@ -1,5 +1,7 @@
 import {
   ArrowLeft, BookOpen, CheckCircle2, ChevronDown, CircleDashed, Download, ExternalLink, FileText, FolderOpen, HardDriveDownload, Link2, Loader2, Lock, MessagesSquare, Search, Send, Upload, Users, Video, XCircle,
+  Pin,
+  MessageCircle,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import RichText from "../components/RichText";
@@ -14,6 +16,7 @@ import { openDocument } from "../lib/nav";
 import { openUrl } from "../lib/open";
 import { useNow } from "../lib/platform";
 import { useData } from "../lib/store";
+import { CHAT_EVENT, Messages, startChat, usePins } from "../components/MoodleChat";
 
 /** "WiSe 26/27", "SoSe 2026" … from the course name; null if none. */
 function semesterOf(c: Course): string | null {
@@ -47,18 +50,25 @@ function Loading({ state, children }: { state: { loading: boolean; error: string
 
 export default function Courses() {
   const { courses } = useData();
-  const [tab, setTab] = useState<"kurse" | "abgaben">("kurse");
+  const [tab, setTab] = useState<"kurse" | "abgaben" | "chat">("kurse");
   const [query, setQuery] = useState("");
   const [sem, setSem] = useState("alle");
   const [open, setOpen] = useState<Course | null>(null);
+  useEffect(() => {
+    const onChat = () => (setOpen(null), setTab("chat"));
+    window.addEventListener(CHAT_EVENT, onChat);
+    return () => window.removeEventListener(CHAT_EVENT, onChat);
+  }, []);
   const semesters = useMemo(() => [...new Set(courses.map(semesterOf).filter((s): s is string => !!s))].sort().reverse(), [courses]);
   const list = courses.filter((c) => (sem === "alle" || semesterOf(c) === sem) && `${c.fullname} ${c.shortname}`.toLowerCase().includes(query.toLowerCase()));
 
   if (open) return <CourseDetail course={open} onBack={() => setOpen(null)} />;
   return (
     <div className="animate-fade-up space-y-3">
-      <Segmented value={tab} options={[{ value: "kurse", label: "Kurse", count: courses.length }, { value: "abgaben", label: "Abgaben" }]} onChange={setTab} />
-      {tab === "abgaben" ? (
+      <Segmented value={tab} options={[{ value: "kurse", label: "Kurse", count: courses.length }, { value: "abgaben", label: "Abgaben" }, { value: "chat", label: "Nachrichten" }]} onChange={setTab} />
+      {tab === "chat" ? (
+        <Messages />
+      ) : tab === "abgaben" ? (
         <Assignments courseIds={courses.map((c) => c.id)} />
       ) : (
         <>
@@ -338,6 +348,7 @@ function ParticipantList({ courseId }: { courseId: number }) {
   const [group, setGroup] = useState("");
   const list: Participant[] = state.data ?? [];
   const roles = [...new Set(list.flatMap((p) => p.roles))];
+  const { isPinned, togglePin } = usePins();
   const groups = [...new Set(list.flatMap((p) => p.groups))].sort();
   const shown = list.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) && (role === "alle" || p.roles.includes(role)) && (!group || p.groups.includes(group)));
   return (
@@ -359,6 +370,12 @@ function ParticipantList({ courseId }: { courseId: number }) {
               <Users className="h-4 w-4 shrink-0 text-slate-400" />
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
               <span className="text-xs text-slate-500">{[...p.roles, ...p.groups].join(" · ")}</span>
+              <button aria-label={isPinned(p.id) ? "Lernpartner lösen" : "Als Lernpartner anpinnen"} title="Lernpartner anpinnen" onClick={() => togglePin({ id: p.id, name: p.name, courseId })}>
+                <Pin className={cx("h-4 w-4", isPinned(p.id) ? "fill-current text-amber-300" : "text-slate-500")} />
+              </button>
+              <button aria-label={`Nachricht an ${p.name}`} title="Moodle-Nachricht" onClick={() => startChat({ userId: p.id, name: p.name })}>
+                <MessageCircle className="h-4 w-4 text-slate-400" />
+              </button>
             </div>
           ))}
           {!shown.length && <p className="p-4 text-sm text-slate-500">Keine Treffer.</p>}

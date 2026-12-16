@@ -12,7 +12,7 @@ import { Button, Card, SectionTitle, cx, inputClass } from "../components/ui";
 import { notificationsAllowed, requestNotificationPermission } from "../core/notify";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
-import { IS_MOBILE, IS_WEB } from "../lib/platform";
+import { IS_MOBILE, IS_WEB, PLATFORM } from "../lib/platform";
 import { useData } from "../lib/store";
 import { APP_VERSION, CAN_SELF_UPDATE, checkForUpdate } from "../lib/updates";
 import { UPDATE_EVENT } from "../components/UpdateBanner";
@@ -302,6 +302,25 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
             <input className={cx(inputClass, "sm:w-48")} defaultValue={settings.focus_shortcut ?? "HWR Fokus"} onBlur={(e) => void updateSetting("focus_shortcut", e.target.value.trim() || "HWR Fokus")} />
           </Row>
         )}
+        {IS_MOBILE && (
+          <Row
+            label="Auto-Stumm in Präsenzvorlesungen"
+            hint={
+              PLATFORM === "android"
+                ? "2 min vor Beginn auf Vibration, danach wieder wie vorher (braucht „Nicht stören“-Zugriff). WLAN-Trigger „eduroam“: Android-Einstellungen › Modi/Routinen."
+                : "iOS erlaubt Apps kein Stummschalten: Kurzbefehle › Automation › „WLAN eduroam verbunden“ → Fokus „Vorlesung“ an; zur Vorlesungszeit startet die App den Fokus-Kurzbefehl, wenn sie offen ist."
+            }
+          >
+            <input type="checkbox" checked={settings.silent_mode === "1"} onChange={(e) => void updateSetting("silent_mode", e.target.checked ? "1" : "")} disabled={PLATFORM !== "android"} />
+          </Row>
+        )}
+        <Row label="Exam Crunch" hint="Prüfungs-Card auf der Übersicht – automatisch 21 Tage vor der ersten Klausur">
+          <select className={cx(inputClass, "sm:w-40")} value={settings.crunch_mode || "auto"} onChange={(e) => void updateSetting("crunch_mode", e.target.value)}>
+            <option value="auto">Automatisch</option>
+            <option value="on">Immer an</option>
+            <option value="off">Aus</option>
+          </select>
+        </Row>
       </Card>
 
       <SectionTitle>Studienmodell</SectionTitle>

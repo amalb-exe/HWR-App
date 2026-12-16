@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(MeetingViewPlugin.class);
+        registerPlugin(SilentModePlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

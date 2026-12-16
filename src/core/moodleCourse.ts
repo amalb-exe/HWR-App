@@ -7,6 +7,7 @@ import { moodleAccess, moodleCall, moodleWsToken, parseCoursePage } from "./scra
 import { MOODLE_BASE, session } from "./session";
 import { transport } from "./transport";
 import type { Course } from "./types";
+import { parseReviewQuestion, type Question } from "../lib/quiz";
 import { collapse, extractSesskey, findMeeting, htmlToText, meetingProvider } from "./util";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -407,4 +408,83 @@ export async function liveCandidates(course: Course, sinceTs: number): Promise<L
   // Direct BBB/Teams links before Moodle activity pages.
   const rank = (c: LiveCandidate) => (c.url.includes("moodle") ? 1 : meetingProvider(c.url) === "other" ? 2 : 0);
   return out.sort((a, b) => rank(a) - rank(b));
+}
+
+// ------------------------------------------------------------------ quizzes (read-only: finished attempts)
+
+/** Questions with solutions from the user's finished attempts – starts no new attempt. */
+export async function quizQuestions(course: Course): Promise<{ questions: Question[]; quizzes: number; attempts: number }> {
+  const res: Json = await moodleCall("mod_quiz_get_quizzes_by_courses", { courseids: [course.id] });
+  const quizzes: Json[] = res?.quizzes ?? [];
+  let attempts = 0;
+  const questions: Question[] = [];
+  for (const q of quizzes) {
+    const list: Json = await moodleCall("mod_quiz_get_user_attempts", { quizid: q.id, status: "finished", includepreviews: false }).catch(() => null);
+    for (const a of ((list?.attempts as Json[]) ?? []).slice(-3)) {
+      const review: Json = await moodleCall("mod_quiz_get_attempt_review", { attemptid: a.id, page: -1 }).catch(() => null);
+      if (!review) continue;
+      attempts++;
+      for (const item of (review.questions as Json[]) ?? []) {
+        const parsed = parseReviewQuestion({ type: String(item.type), html: String(item.html ?? ""), slot: Number(item.slot) }, course.fullname, String(q.name ?? q.id), q.timelimit ? Math.round(Number(q.timelimit) / 60) : undefined);
+        if (parsed) questions.push(parsed);
+      }
+    }
+  }
+  return { questions, quizzes: quizzes.length, attempts };
+}
+
+// ------------------------------------------------------------------ messages (Moodle Direktnachrichten)
+
+let myId: number | null = null;
+export async function moodleUserId(): Promise<number> {
+  if (myId) return myId;
+  const info: Json = await moodleCall("core_webservice_get_site_info", {}).catch(() => null);
+  myId = Number(info?.userid) || null;
+  if (!myId) {
+    const html = (await session.get(`${MOODLE_BASE}/my/`)).body;
+    myId = Number(/data-user-?id="(\d+)"|"userId":\s*(\d+)/i.exec(html)?.slice(1).find(Boolean)) || null;
+  }
+  if (!myId) throw new Error("Moodle-Benutzer nicht ermittelbar");
+  return myId;
+}
+
+export interface Conversation {
+  id: number;
+  name: string;
+  userId: number | null;
+  last: string;
+  lastTs: number;
+  unread: number;
+}
+
+export async function conversations(): Promise<Conversation[]> {
+  const uid = await moodleUserId();
+  const res: Json = await moodleCall("core_message_get_conversations", { userid: uid, limitfrom: 0, limitnum: 50 });
+  return ((res?.conversations as Json[]) ?? []).map((c) => {
+    const other = ((c.members as Json[]) ?? []).find((m) => m.id !== uid);
+    const last = ((c.messages as Json[]) ?? [])[0];
+    return { id: Number(c.id), name: String(c.name || other?.fullname || "Unterhaltung"), userId: other ? Number(other.id) : null, last: last ? plain(String(last.text ?? "")) : "", lastTs: Number(last?.timecreated ?? 0), unread: Number(c.unreadcount ?? 0) };
+  });
+}
+
+export async function conversationMessages(convId: number): Promise<Array<{ id: number; mine: boolean; text: string; ts: number }>> {
+  const uid = await moodleUserId();
+  const res: Json = await moodleCall("core_message_get_conversation_messages", { currentuserid: uid, convid: convId, limitnum: 100, newest: true });
+  await moodleCall("core_message_mark_all_conversation_messages_as_read", { userid: uid, conversationid: convId }).catch(() => null);
+  return ((res?.messages as Json[]) ?? []).map((m) => ({ id: Number(m.id), mine: Number(m.useridfrom) === uid, text: plain(String(m.text ?? "")), ts: Number(m.timecreated ?? 0) })).reverse();
+}
+
+export async function sendMessage(to: { convId?: number; userId?: number }, text: string): Promise<void> {
+  if (to.convId) await moodleCall("core_message_send_messages_to_conversation", { conversationid: to.convId, messages: [{ text, textformat: 2 }] });
+  else if (to.userId) {
+    const res: Json = await moodleCall("core_message_send_instant_messages", { messages: [{ touserid: to.userId, text, textformat: 2 }] });
+    const err = Array.isArray(res) ? res.find((r: Json) => r.errormessage)?.errormessage : null;
+    if (err) throw new Error(String(err));
+  }
+}
+
+export async function unreadMessages(): Promise<number> {
+  const uid = await moodleUserId();
+  const res: Json = await moodleCall("core_message_get_unread_conversations_count", { useridto: uid });
+  return Number(res) || 0;
 }

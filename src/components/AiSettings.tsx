@@ -8,6 +8,14 @@ import { Button, Segmented, cx, inputClass } from "./ui";
 /** Settings › KI: how HWR App reaches Claude (off / own server / own API key) and which model it uses. */
 export default function AiSettings() {
   const { settings, updateSetting, showToast } = useData();
+  const localCfg: { url?: string; model?: string } = (() => {
+    try {
+      return JSON.parse(settings.ai_local || "{}");
+    } catch {
+      return {};
+    }
+  })();
+  const saveLocal = (v: { url?: string; model?: string }) => void updateSetting("ai_local", v.url && v.model ? JSON.stringify(v) : v.url || v.model ? JSON.stringify(v) : "");
   const mode = (settings.ai_mode ?? "off") as AiMode;
   const [serverStatus, setServerStatus] = useState<{ available: boolean; reason?: string } | null>(null);
   const [hasKey, setHasKey] = useState(false);
@@ -162,6 +170,14 @@ export default function AiSettings() {
           </div>
         </>
       )}
+      <div className="space-y-1 border-t border-white/5 pt-3">
+        <div className="text-sm font-medium">Lokale KI für den Skript-Copilot (Ollama, optional)</div>
+        <p className="text-xs text-slate-500">Skripte verlassen das Gerät nicht. Voraussetzung: „ollama serve“ läuft auf diesem Rechner und erlaubt die App-Herkunft (OLLAMA_ORIGINS).</p>
+        <div className="flex flex-wrap gap-2">
+          <input className={cx(inputClass, "flex-1")} placeholder="http://localhost:11434" defaultValue={localCfg.url ?? ""} onBlur={(e) => saveLocal({ ...localCfg, url: e.target.value.trim() })} />
+          <input className={cx(inputClass, "w-40")} placeholder="Modell, z. B. llama3.1" defaultValue={localCfg.model ?? ""} onBlur={(e) => saveLocal({ ...localCfg, model: e.target.value.trim() })} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -45,6 +45,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback|microphone" />
 
+        <receiver android:name=".SilentReceiver" android:exported="false" />
         <receiver
             android:name=".NextLectureWidget"
             android:exported="false"

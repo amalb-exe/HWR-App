@@ -11,6 +11,7 @@ import type { ChangeEntry, Course, FileItem, LectureView, Settings, SyncProgress
 import { api, errorMessage } from "./api";
 import { autoTriageEnabled, mailsNeedingAi, pruneMailMeta, runAiTriage } from "./inbox";
 import { applyTheme, IS_WEB } from "./platform";
+import { useBackgroundWatchers } from "./watchers";
 
 interface DataContextValue {
   lectures: LectureView[];
@@ -236,6 +237,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const id = window.setInterval(() => void tick(), 40_000);
     return () => window.clearInterval(id);
   }, [reload, showToast]);
+
+  useBackgroundWatchers(lectures, settings, updateSetting, showToast);
 
   // (Re)plan the lecture alarm whenever the timetable or the alarm rules change.
   useEffect(() => {

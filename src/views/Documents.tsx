@@ -22,6 +22,8 @@ import {
   Presentation,
   Search,
   Sparkles,
+  Highlighter,
+  Printer,
   Square,
   Tag,
   Trash2,
@@ -34,7 +36,9 @@ import type { FileItem } from "../core/types";
 import { api, errorMessage } from "../lib/api";
 import PdfViewer from "../components/PdfViewer";
 import { OPEN_COURSE_KEY, OPEN_EVENT, OPEN_FILE_KEY } from "../components/CommandPalette";
-import { LAST_FILE_KEY } from "../lib/nav";
+import { LAST_FILE_KEY, openCopilot } from "../lib/nav";
+import { parsePdfMarks } from "../lib/pdfMarks";
+import { printFile } from "../lib/printing";
 import { analyzeFiles, extractKind, extractText, loadDocTexts, needsAnalysis, searchPages } from "../lib/docText";
 import {
   autoTopics,
@@ -133,17 +137,20 @@ function FilePreview({
   const kind = preview ? fileKind(preview.file.filename, preview.file.mimetype) : "other";
   const wantsText = !!preview && kind !== "pdf" && kind !== "image" && kind !== "video";
   const text = useTextPreview(wantsText ? preview.file : null, wantsText ? preview.blob : null);
+  const [annotate, setAnnotate] = useState(false);
+  const { settings } = useData();
   if (!preview) return null;
   const { file, url: src, blob } = preview;
   // Inline PDF iframes stay blank on iOS and in Android WebViews → PDF.js canvas renderer there.
-  const pdfViaCanvas = IS_MOBILE || IS_IOS || compact;
+  const pdfViaCanvas = IS_MOBILE || IS_IOS || compact || annotate;
+  const stars = parsePdfMarks(settings.pdf_marks)[preview.file.id]?.stars ?? [];
   return (
     <Modal open wide onClose={onClose} title={<span className="truncate">{file.filename}</span>}>
       <div className="flex h-[calc(90dvh-9rem)] min-h-64 flex-col gap-3">
         <div className="min-h-0 flex-1">
           {kind === "pdf" ? (
             pdfViaCanvas ? (
-              <PdfViewer blob={blob} page={preview.page} />
+              <PdfViewer blob={blob} page={preview.page} fileId={file.id} />
             ) : (
               <iframe key={preview.page} src={preview.page ? `${src}#page=${preview.page}` : src} title={file.filename} className="h-full w-full rounded-xl border-0 bg-white" />
             )
@@ -174,6 +181,19 @@ function FilePreview({
           )}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
+          {kind === "pdf" && !IS_MOBILE && !IS_IOS && !compact && (
+            <Button onClick={() => setAnnotate((v) => !v)}>
+              <Highlighter className="h-4 w-4" /> {annotate ? "Normale Ansicht" : "Markieren"}
+            </Button>
+          )}
+          {kind === "pdf" && (
+            <Button onClick={() => (onClose(), openCopilot(file.id))}>
+              <Sparkles className="h-4 w-4" /> KI-Copilot
+            </Button>
+          )}
+          <Button onClick={() => printFile(file, blob, stars, settings.print_email)}>
+            <Printer className="h-4 w-4" /> Drucken
+          </Button>
           <Button onClick={() => onOpenExternal(file)}>
             <FolderOpen className="h-4 w-4" />
             {api.isNative ? "Extern öffnen" : "In neuem Tab öffnen"}

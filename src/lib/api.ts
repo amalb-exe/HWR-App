@@ -2,7 +2,7 @@
 // the Windows app and the iOS app – only the transport underneath differs.
 
 import { checkLiveLink } from "../core/liveLinks";
-import { assignments, bbbJoinUrl, bbbStatus, courseDetail, discussionPosts, forumDiscussions, newDiscussion, pageContent, participants, replyToPost, submissionStatus, submitAssignment } from "../core/moodleCourse";
+import { assignments, bbbJoinUrl, bbbStatus, courseDetail, discussionPosts, forumDiscussions, newDiscussion, pageContent, participants, replyToPost, submissionStatus, submitAssignment, quizQuestions, conversations, conversationMessages, sendMessage, unreadMessages } from "../core/moodleCourse";
 import { alarmIcs, applyAlarms, parseRules, planAlarms, shortcutUrl, type AlarmRules, type PlannedAlarm } from "../core/alarm";
 import { authStatus, login, logout } from "../core/auth";
 import { loadCredentials, loadSecret, saveSecret } from "../core/credentials";
@@ -28,7 +28,7 @@ import { generateIcs } from "../core/ics";
 import { analyzeIcs, labelFromUrl, normalizeIcsUrl, type IcsAnalysis } from "../core/icsImport";
 import { calendarTasks, normalizeCalendarUrl } from "../core/moodleCalendar";
 import { IS_CAPACITOR, IS_TAURI } from "../core/platform";
-import { oxCheck, oxFullMessage } from "../core/scrapers/oxMail";
+import { oxCheck, oxFullMessage, oxPrepare, oxSend, oxSent, type OutgoingMail } from "../core/scrapers/oxMail";
 import { resetOwnToken } from "../core/scrapers/moodle";
 import { fetchIcsText } from "../core/scrapers/timetable";
 import { lastReport, lectureViews, runSync, type SyncOptions } from "../core/sync";
@@ -73,6 +73,22 @@ const EDITABLE = new Set([
   "lecture_notes",
   "focus_shortcut",
   "live_links",
+  "quiz_bank",
+  "pinned_partners",
+  "sam_deadlines",
+  "pdf_marks",
+  "crunch_mode",
+  "grade_target",
+  "work_log",
+  "work_target",
+  "praxis_deadlines",
+  "print_email",
+  "printer_locations",
+  "study_log",
+  "mail_contacts",
+  "mail_drafts",
+  "silent_mode",
+  "ai_local",
 ]);
 
 /** Large values that the settings snapshot for the UI leaves out. */
@@ -113,6 +129,10 @@ export const api = {
       clearTimeout(timer);
     }
   },
+  /** Compose: prepared reply/forward, send or save as draft, sent folder. */
+  mailPrepare: (id: string, kind: "reply" | "replyall" | "forward") => oxPrepare(id, kind),
+  mailSend: (m: OutgoingMail, draft = false) => oxSend(m, draft),
+  mailSent: () => oxSent(),
   /** All cached mails (Webmail/IMAP and Moodle announcements). */
   mails: async (): Promise<MailItem[]> => db.mails.toArray(),
   tasks: async (): Promise<Task[]> => db.tasks.toArray(),
@@ -141,6 +161,7 @@ export const api = {
     return saveBlob(blob, file.filename);
   },
   exportEach: saveEach,
+  saveBlobFile: (blob: Blob, name: string): Promise<SaveResult | null> => saveBlob(blob, name),
   saveText: (text: string, name: string, type: string): Promise<SaveResult | null> => saveBlob(new Blob([text], { type }), name, "JSON"),
   exportZip: async (ids: string[], name: string, onProgress: (done: number, total: number) => void): Promise<{ result: SaveResult | null; failed: string[] }> => {
     const { blob, failed } = await buildZip(ids, onProgress);
@@ -376,6 +397,11 @@ export const api = {
     assignments,
     submissionStatus,
     submit: submitAssignment,
+    quizQuestions,
+    conversations,
+    messages: conversationMessages,
+    send: sendMessage,
+    unread: unreadMessages,
   },
 };
 

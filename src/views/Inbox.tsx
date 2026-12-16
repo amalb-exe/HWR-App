@@ -1,6 +1,7 @@
-import { ArrowDownToLine, CalendarPlus, Check, ExternalLink, Inbox as InboxIcon, Loader2, Megaphone, RefreshCw, Search, Sparkles, Star, UserCheck, UserX } from "lucide-react";
+import { ArrowDownToLine, CalendarPlus, Check, ExternalLink, Forward, Inbox as InboxIcon, Loader2, Megaphone, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, Sparkles, Star, UserCheck, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import MailBody from "../components/MailBody";
+import { compose } from "../components/MailComposer";
 import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass, type BadgeTone } from "../components/ui";
 import type { MailMetaRow } from "../core/db";
 import { suggestFromMail } from "../core/overrides";
@@ -254,6 +255,30 @@ export default function Inbox() {
     }
   }
 
+  const [sent, setSent] = useState<null | "loading" | string | Awaited<ReturnType<typeof api.mailSent>>>(null);
+  async function openSent() {
+    setSent("loading");
+    setSent(await api.mailSent().catch((e) => `Gesendet-Ordner nicht lesbar: ${errorMessage(e)}`));
+  }
+
+  async function answer(mail: MailItem, kind: "reply" | "replyall" | "forward") {
+    try {
+      const p = await api.mailPrepare(mail.id, kind);
+      compose({ to: p.to, cc: p.cc, subject: p.subject, html: p.html, msgref: p.msgref, sendtype: kind === "forward" ? 2 : 1 });
+      setOpenId(null);
+    } catch (e) {
+      // Fallback: own quote when Webmail cannot prepare the answer.
+      const re = kind === "forward" ? "Fwd: " : "Re: ";
+      compose({
+        to: kind === "forward" ? [] : [mail.senderAddr].filter(Boolean),
+        subject: mail.subject.startsWith(re) ? mail.subject : re + mail.subject,
+        html: `<blockquote>${mail.body.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`).replace(/\n/g, "<br>")}</blockquote>`,
+      });
+      showToast(`Webmail-Vorlage nicht verfügbar (${errorMessage(e)}) – Zitat aus dem Cache`);
+      setOpenId(null);
+    }
+  }
+
   async function removeSenderRule(addr: string) {
     await updateSetting("mail_triage", JSON.stringify(withoutSenderRule(overrides, addr)));
   }
@@ -280,9 +305,14 @@ export default function Inbox() {
           title="Noch keine E-Mails"
           text="Nach der Synchronisierung erscheinen hier deine Mails aus dem HWR-Webmail (oder IMAP) und Moodle-Ankündigungen. Prüfe sonst unter Einstellungen › Synchronisierung die E-Mail-Verbindung."
           action={
-            <Button onClick={() => sync()} disabled={syncing}>
-              <RefreshCw className={cx("h-4 w-4", syncing && "animate-spin")} /> Synchronisieren
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => sync()} disabled={syncing}>
+                <RefreshCw className={cx("h-4 w-4", syncing && "animate-spin")} /> Synchronisieren
+              </Button>
+              <Button variant="primary" onClick={() => compose({})}>
+                <PenSquare className="h-4 w-4" /> Verfassen
+              </Button>
+            </div>
           }
         />
       </Card>
@@ -304,7 +334,32 @@ export default function Inbox() {
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input className={cx(inputClass, "pl-9")} placeholder="Alle Mails durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={() => compose({})}>
+            <PenSquare className="h-4 w-4" /> Verfassen
+          </Button>
+          <Button onClick={openSent} title="Gesendete Mails (Webmail)">
+            <Send className="h-4 w-4" /> Gesendet
+          </Button>
+        </div>
       </div>
+      <Modal open={sent !== null} onClose={() => setSent(null)} title="Gesendet">
+        {sent === "loading" ? (
+          <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+        ) : typeof sent === "string" ? (
+          <p className="text-sm text-red-300">{sent}</p>
+        ) : (
+          <ul className="divide-y divide-white/5 text-sm">
+            {(sent ?? []).map((m) => (
+              <li key={m.id} className="py-2">
+                <div className="truncate font-medium">{m.subject || "(kein Betreff)"}</div>
+                <div className="text-xs text-slate-400">an {m.to} · {fmtDateTime(m.ts)}</div>
+              </li>
+            ))}
+            {sent?.length === 0 && <li className="py-2 text-slate-400">Noch nichts gesendet.</li>}
+          </ul>
+        )}
+      </Modal>
 
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
         {PILLS.map(([value, label]) => (
@@ -403,6 +458,12 @@ export default function Inbox() {
                   Absender-Regel entfernen
                 </Button>
               )}
+              {openItem.mail.source === "ox" &&
+                ([["reply", "Antworten", Reply], ["replyall", "Allen antworten", ReplyAll], ["forward", "Weiterleiten", Forward]] as const).map(([kind, label, Icon]) => (
+                  <Button key={kind} onClick={() => void answer(openItem.mail, kind)}>
+                    <Icon className="h-4 w-4" /> {label}
+                  </Button>
+                ))}
               {openItem.mail.url && (
                 <Button variant="ghost" onClick={() => openUrl(openItem.mail.url!)}>
                   <ExternalLink className="h-4 w-4" /> {openItem.mail.source === "moodle" ? "In Moodle öffnen" : "Im Webmail öffnen"}

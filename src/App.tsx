@@ -15,6 +15,10 @@ import StudyPlanView from "./views/StudyPlan";
 import Tasks from "./views/Tasks";
 import Documents from "./views/Documents";
 import Courses from "./views/Courses";
+import Learn from "./views/Learn";
+import Campus from "./views/Campus";
+import MailComposer from "./components/MailComposer";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Exams from "./views/Exams";
 import SamView from "./views/Sam";
 import SettingsView from "./views/Settings";
@@ -123,11 +127,14 @@ export default function App() {
   return (
     <DataProvider>
       <Layout view={view} onNavigate={navigate} onBack={() => back()}>
+        <ErrorBoundary resetKey={view}>
         {view === "dashboard" && <Dashboard onNavigate={navigate} />}
         {view === "timetable" && <Timetable onNavigate={navigate} />}
         {view === "inbox" && <Inbox />}
         {view === "tasks" && <Tasks />}
         {view === "courses" && <Courses />}
+        {view === "learn" && <Learn />}
+        {view === "campus" && <Campus />}
         {view === "documents" && <Documents />}
         {view === "study" && <StudyPlanView />}
         {view === "exams" && <Exams />}
@@ -142,6 +149,8 @@ export default function App() {
             }}
           />
         )}
+        </ErrorBoundary>
+        <MailComposer />
       </Layout>
     </DataProvider>
   );

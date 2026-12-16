@@ -41,6 +41,18 @@ export const SYNC_KEYS = [
   "attendance_quota",
   "lecture_notes",
   "focus_shortcut",
+  "quiz_bank",
+  "pinned_partners",
+  "sam_deadlines",
+  "pdf_marks",
+  "crunch_mode",
+  "grade_target",
+  "work_log",
+  "work_target",
+  "praxis_deadlines",
+  "print_email",
+  "printer_locations",
+  "study_log",
 ] as const;
 const SYNC_KEY_SET = new Set<string>(SYNC_KEYS);
 

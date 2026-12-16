@@ -13,6 +13,8 @@ import {
   MoreHorizontal,
   RefreshCw,
   School,
+  Brain,
+  MapPinned,
   Settings as SettingsIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -24,7 +26,7 @@ import ChangesSheet from "./ChangesSheet";
 import UpdateBanner from "./UpdateBanner";
 import { cx, useSheetDrag } from "./ui";
 
-export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "courses" | "documents" | "study" | "exams" | "sam" | "settings";
+export type ViewId = "dashboard" | "timetable" | "inbox" | "tasks" | "courses" | "documents" | "study" | "learn" | "campus" | "exams" | "sam" | "settings";
 
 const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "dashboard", label: "Übersicht", icon: LayoutDashboard },
@@ -34,8 +36,10 @@ const NAV: Array<{ id: ViewId; label: string; icon: typeof CalendarDays }> = [
   { id: "courses", label: "Kurse", icon: School },
   { id: "documents", label: "Dokumente", icon: FolderOpen },
   { id: "study", label: "Lernplan", icon: BookOpenCheck },
+  { id: "learn", label: "Lernen", icon: Brain },
   { id: "exams", label: "Prüfungen", icon: GraduationCap },
   { id: "sam", label: "S.A.M.", icon: Landmark },
+  { id: "campus", label: "Campus & Praxis", icon: MapPinned },
   { id: "settings", label: "Einstellungen", icon: SettingsIcon },
 ];
 

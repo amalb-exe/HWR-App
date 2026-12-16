@@ -18,6 +18,7 @@ import {
   Trash2,
   TriangleAlert,
 } from "lucide-react";
+import { addMinutes } from "../lib/studyLog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, EmptyState, Modal, Segmented, cx, inputClass } from "../components/ui";
 import type { Exam, FileItem } from "../core/types";
@@ -528,7 +529,15 @@ export default function StudyPlanView() {
       {p.topics.map((t, i) => (
         <div key={t.id} className={cx("px-4 py-3", t.done && "opacity-60")}>
           <div className="flex items-start gap-2">
-            <button onClick={() => updateTopic(p, { ...t, done: !t.done })} className="mt-0.5 text-slate-400" aria-label="Erledigt">
+            <button
+              onClick={() => {
+                void updateTopic(p, { ...t, done: !t.done });
+                // Finished topic counts as learning time (statistics / streaks); undo removes it again.
+                void updateSetting("study_log", addMinutes(settings.study_log, (t.done ? -1 : 1) * t.hours * 60));
+              }}
+              className="mt-0.5 text-slate-400"
+              aria-label="Erledigt"
+            >
               {t.done ? <CheckSquare className="h-4 w-4 text-green-600" /> : <Square className="h-4 w-4" />}
             </button>
             <div className="min-w-0 flex-1">

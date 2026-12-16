@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import LectureCard, { overrideTone } from "../components/LectureCard";
 import MailPreview from "../components/MailPreview";
 import QuickJoin from "../components/QuickJoin";
+import ExamCrunch from "../components/ExamCrunch";
 import BvgDepartures from "../components/BvgDepartures";
 import type { ViewId } from "../components/Layout";
 import { Badge, Card, EmptyState, SectionTitle } from "../components/ui";
@@ -63,6 +64,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (v: ViewId) => v
   return (
     <div className="animate-fade-up">
       <QuickJoin lectures={lectures} now={now} onShowMail={setMailInfo} />
+      <ExamCrunch />
 
       {report && report.errors.length > 0 && (
         <Card className="mt-4 flex gap-3 p-4 text-sm">

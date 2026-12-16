@@ -14,3 +14,11 @@ export function openDocument(kind: "course" | "file", value: string): void {
   goTo("documents");
   window.dispatchEvent(new Event(OPEN_EVENT));
 }
+
+export const COPILOT_FILE_KEY = "hwr-copilot-file";
+
+/** Opens the AI copilot ("Lernen") for one script. */
+export function openCopilot(fileId: string): void {
+  sessionStorage.setItem(COPILOT_FILE_KEY, fileId);
+  goTo("learn");
+}
