@@ -5,6 +5,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 src-tauri/gen/apple/build/
 src-tauri/gen/apple/DerivedData/
+updater/*.exe
 
 # Local secrets and runtime data (never commit: Moodle calendar token, API keys, sync state)
 .env
