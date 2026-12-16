@@ -63,12 +63,18 @@ jobs:
           V=$(node -p "require('./package.json').version")
           cp src-tauri/target/release/hwr-app.exe "HWR-App_${V}_x64_portable.exe"
           cp src-tauri/target/release/bundle/nsis/*-setup.exe "HWR-App_${V}_x64-setup.exe"
+      - name: Build Windows updater (.exe)
+        shell: cmd
+        run: |
+          updater\build.bat
+          copy /Y updater\HWR-App-Updater.exe HWR-App-Updater.exe
       - uses: actions/upload-artifact@v4
         with:
           name: HWR-App-windows
           path: |
             HWR-App_*_portable.exe
             HWR-App_*_x64-setup.exe
+            HWR-App-Updater.exe
           if-no-files-found: error
 
   macos:
