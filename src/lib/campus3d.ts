@@ -481,10 +481,11 @@ export function computeCampusState(
   const ensureRoom = (rawCode: string): RawRoom | null => {
     const info = roomInfo(rawCode);
     if (info.campus && info.campus !== campusId) return null;
-    if (!info.campus && !info.house) return null;
 
     const existing = allRooms.find((r) => sameRoomCode(r.code, info.room));
     if (existing) return existing;
+
+    if (!info.campus && !info.house) return null;
 
     const building = matchBuilding(layout, info.house);
     const floor = Math.min(6, parseFloorIndex(info.floor));
