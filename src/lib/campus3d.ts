@@ -532,9 +532,9 @@ export function computeCampusState(
     if (match) {
       match.isMine = true;
       match.title = l.title;
-      match.lecturer = l.effectiveLecturer || undefined;
+      match.lecturer = l.lecturer || undefined;
     } else {
-      r.bookings.push({ from, to, title: l.title, lecturer: l.effectiveLecturer || undefined, isMine: true });
+      r.bookings.push({ from, to, title: l.title, lecturer: l.lecturer || undefined, isMine: true });
     }
   }
 
