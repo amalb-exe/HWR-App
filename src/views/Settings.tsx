@@ -12,6 +12,7 @@ import { Button, Card, SectionTitle, cx, inputClass } from "../components/ui";
 import { notificationsAllowed, requestNotificationPermission } from "../core/notify";
 import { api, errorMessage } from "../lib/api";
 import { fmtDateTime } from "../lib/format";
+import { IS_TAURI } from "../core/platform";
 import { IS_MOBILE, IS_WEB, PLATFORM } from "../lib/platform";
 import { useData } from "../lib/store";
 import { APP_VERSION, CAN_SELF_UPDATE, checkForUpdate } from "../lib/updates";
@@ -55,12 +56,14 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
   const [feedUrl, setFeedUrl] = useState<string | null>(null);
   const [webFeed, setWebFeed] = useState(settings.web_feed_enabled === "1");
   const [notifyPermission, setNotifyPermission] = useState<boolean | null>(null);
+  const [autostart, setAutostart] = useState(true);
   const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     api.timetableSource().then(setSource).catch(() => setSource(null));
     api.calendarFeedUrl().then(setFeedUrl).catch(() => undefined);
     notificationsAllowed().then(setNotifyPermission).catch(() => setNotifyPermission(false));
+    if (IS_TAURI) api.autostart.get().then(setAutostart).catch(() => undefined);
   }, [report]);
 
   useEffect(() => {
@@ -391,7 +394,7 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
         )}
       </Card>
 
-      <SectionTitle>KI (Claude)</SectionTitle>
+      <SectionTitle>KI</SectionTitle>
       <Card>
         <AiSettings />
       </Card>
@@ -448,6 +451,31 @@ export default function SettingsView({ username, onLoggedOut }: { username: stri
           </select>
         </Row>
       </Card>
+
+      {IS_TAURI && (
+        <>
+          <SectionTitle>System</SectionTitle>
+          <Card>
+            <Row
+              label="Autostart mit dem System"
+              hint="Startet die HWR App automatisch nach der Anmeldung (standardmäßig aktiv)"
+            >
+              <Toggle
+                checked={autostart}
+                onChange={async (v) => {
+                  try {
+                    await api.autostart.set(v);
+                    setAutostart(v);
+                    showToast(v ? "Autostart aktiviert" : "Autostart deaktiviert");
+                  } catch (e) {
+                    showToast(errorMessage(e));
+                  }
+                }}
+              />
+            </Row>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

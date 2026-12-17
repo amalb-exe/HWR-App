@@ -26,6 +26,8 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
+            #[cfg(desktop)]
+            native::ensure_autostart_on_first_run(&data_dir);
             app.manage(native::NativeState::new(data_dir)?);
             #[cfg(desktop)]
             ics_feed::start(app.handle().clone());
@@ -47,6 +49,8 @@ pub fn run() {
             native::video_search_page,
             native::install_kind,
             native::install_update,
+            native::autostart_get,
+            native::autostart_set,
         ])
         .run(tauri::generate_context!())
         .expect("HWR App konnte nicht gestartet werden");

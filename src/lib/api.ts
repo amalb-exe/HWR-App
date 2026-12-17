@@ -1,6 +1,7 @@
 // UI-facing facade over the shared core. Every call works identically in the browser/PWA,
 // the Windows app and the iOS app – only the transport underneath differs.
 
+import { invoke } from "@tauri-apps/api/core";
 import { checkLiveLink } from "../core/liveLinks";
 import { assignments, bbbJoinUrl, bbbStatus, courseDetail, discussionPosts, forumDiscussions, newDiscussion, pageContent, participants, replyToPost, submissionStatus, submitAssignment, quizQuestions, conversations, conversationMessages, sendMessage, unreadMessages } from "../core/moodleCourse";
 import { alarmIcs, applyAlarms, parseRules, planAlarms, shortcutUrl, type AlarmRules, type PlannedAlarm } from "../core/alarm";
@@ -390,6 +391,12 @@ export const api = {
   },
 
   isNative: IS_TAURI || IS_CAPACITOR,
+  autostart: {
+    get: async (): Promise<boolean> => (IS_TAURI ? invoke<boolean>("autostart_get") : false),
+    set: async (enabled: boolean): Promise<void> => {
+      if (IS_TAURI) await invoke("autostart_set", { enabled });
+    },
+  },
   /** B1: manual "Link prüfen" on a card. */
   checkLiveLink: (l: LectureView) => checkLiveLink(l),
   moodle: {

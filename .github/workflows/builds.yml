@@ -19,6 +19,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -82,6 +86,9 @@ jobs:
     name: macOS (.dmg/.app)
     needs: test
     runs-on: macos-15
+    env:
+      CARGO_INCREMENTAL: "0"
+      IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -90,21 +97,25 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'aarch64-apple-darwin' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
       - run: npm ci
-      - name: Tauri build (universal, ad-hoc signed)
+      - name: Tauri build (macOS)
         env:
           APPLE_SIGNING_IDENTITY: "-"
-        run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+        run: |
+          if [ "$IS_RELEASE" = "true" ]; then TARGET=universal-apple-darwin; SUFFIX=universal; else TARGET=aarch64-apple-darwin; SUFFIX=arm64; fi
+          echo "MACOS_TARGET=$TARGET" >> "$GITHUB_ENV"
+          echo "MACOS_SUFFIX=$SUFFIX" >> "$GITHUB_ENV"
+          npx tauri build --target "$TARGET" --bundles app,dmg
       - name: Collect .dmg and zipped .app
         run: |
           V=$(node -p "require('./package.json').version")
-          B=src-tauri/target/universal-apple-darwin/release/bundle
-          cp "$B"/dmg/*.dmg "HWR-App_${V}_universal.dmg"
-          ditto -c -k --keepParent "$B/macos/HWR App.app" "HWR-App_${V}_universal.app.zip"
+          B="src-tauri/target/$MACOS_TARGET/release/bundle"
+          cp "$B"/dmg/*.dmg "HWR-App_${V}_${MACOS_SUFFIX}.dmg"
+          ditto -c -k --keepParent "$B/macos/HWR App.app" "HWR-App_${V}_${MACOS_SUFFIX}.app.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: HWR-App-macos
@@ -183,6 +194,19 @@ jobs:
           cache: npm
       - name: Select newest Xcode
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - name: Cache Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: .derived-data
+          key: ${{ runner.os }}-ios-dd-${{ hashFiles('package-lock.json', 'ios/App/App.xcodeproj/project.pbxproj', 'ios/App/HWRWidget/**') }}
+          restore-keys: |
+            ${{ runner.os }}-ios-dd-
+      - name: Cache xcodeproj gem
+        if: env.HAS_IOS_CERT != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.gem
+          key: ${{ runner.os }}-gem-xcodeproj
       - run: npm ci
       - name: Web build (mobile mode)
         run: npm run build:mobile
@@ -191,13 +215,17 @@ jobs:
       - name: Add widget + Live Activity extension
         if: env.HAS_IOS_CERT != 'true'
         run: |
-          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          export GEM_HOME="$HOME/.gem"
+          export PATH="$GEM_HOME/bin:$PATH"
+          gem list -i xcodeproj >/dev/null || gem install xcodeproj --user-install --no-document
           ruby scripts/ios-add-widget.rb
       - name: Unsigned archive → HWR-App-unsigned.ipa
         if: env.HAS_IOS_CERT != 'true'
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$GITHUB_WORKSPACE/.derived-data" -parallelizeTargets \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
@@ -237,6 +265,8 @@ jobs:
         run: |
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$GITHUB_WORKSPACE/.derived-data" -parallelizeTargets \
+            COMPILER_INDEX_STORE_ENABLE=NO \
             DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE="$PROFILE_UUID" archive
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>

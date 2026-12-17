@@ -490,3 +490,111 @@ pub async fn install_update(app: AppHandle, state: State<'_, NativeState>, url: 
         .open_path(target.to_string_lossy(), None::<&str>)
         .map_err(|e| AppError::Other(format!("Update konnte nicht geöffnet werden: {e}")))
 }
+
+// ------------------------------------------------------------------ autostart
+
+#[cfg(target_os = "windows")]
+fn autostart_is_enabled() -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    std::process::Command::new("reg")
+        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "HWR App"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_plist_path() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/LaunchAgents/app.unimanager.hwr.plist"))
+}
+
+#[cfg(target_os = "macos")]
+fn autostart_is_enabled() -> bool {
+    macos_plist_path().map(|p| p.exists()).unwrap_or(false)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn autostart_is_enabled() -> bool {
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn autostart_apply(enabled: bool) -> AppResult<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    if enabled {
+        let exe = std::env::current_exe()?;
+        let quoted = format!("\"{}\"", exe.to_string_lossy());
+        let out = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "HWR App", "/t", "REG_SZ", "/d", &quoted, "/f"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()?;
+        if !out.status.success() {
+            return Err(AppError::Other("Autostart konnte nicht aktiviert werden".into()));
+        }
+    } else {
+        let _ = std::process::Command::new("reg")
+            .args(["delete", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "HWR App", "/f"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn autostart_apply(enabled: bool) -> AppResult<()> {
+    let Some(plist) = macos_plist_path() else {
+        return Ok(());
+    };
+    if enabled {
+        let exe = std::env::current_exe()?;
+        let escaped = exe
+            .to_string_lossy()
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        if let Some(dir) = plist.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let body = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+<plist version=\"1.0\">\n<dict>\n\
+\t<key>Label</key>\n\t<string>app.unimanager.hwr</string>\n\
+\t<key>ProgramArguments</key>\n\t<array>\n\t\t<string>{escaped}</string>\n\t</array>\n\
+\t<key>RunAtLoad</key>\n\t<true/>\n\
+</dict>\n</plist>\n"
+        );
+        std::fs::write(plist, body)?;
+    } else if plist.exists() {
+        let _ = std::fs::remove_file(plist);
+    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn autostart_apply(_enabled: bool) -> AppResult<()> {
+    Ok(())
+}
+
+#[cfg(desktop)]
+pub fn ensure_autostart_on_first_run(data_dir: &Path) {
+    let marker = data_dir.join("autostart.init");
+    if marker.exists() {
+        return;
+    }
+    let _ = autostart_apply(true);
+    let _ = std::fs::write(marker, "1");
+}
+
+#[tauri::command]
+pub fn autostart_get() -> bool {
+    autostart_is_enabled()
+}
+
+#[tauri::command]
+pub fn autostart_set(enabled: bool) -> AppResult<()> {
+    autostart_apply(enabled)
+}

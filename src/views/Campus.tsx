@@ -1,5 +1,6 @@
 import { AlarmClock, Briefcase, DoorOpen, Download, ExternalLink, Loader2, MapPin, Plus, Printer, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import CampusMap3D from "../components/CampusMap3D";
 import { compose } from "../components/MailComposer";
 import { Badge, Button, Card, SectionTitle, Segmented, cx, inputClass } from "../components/ui";
 import { CAMPUSES, mapsLinks, roomInfo, type CampusId } from "../core/campus";
@@ -18,42 +19,19 @@ import { useData } from "../lib/store";
 import { todayKey } from "../lib/studyPlan";
 import { parseDeadlines, refreshSamDeadlines } from "../lib/watchers";
 
-type Tab = "rooms" | "deadlines" | "print" | "praxis";
-
-export default function Campus() {
-  const [tab, setTab] = useState<Tab>("rooms");
-  return (
-    <div className="animate-fade-up space-y-3">
-      <Segmented<Tab>
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "rooms", label: "Freie Räume" },
-          { value: "deadlines", label: "Fristen" },
-          { value: "print", label: "Drucken" },
-          { value: "praxis", label: "Praxis" },
-        ]}
-      />
-      {tab === "rooms" && <Rooms />}
-      {tab === "deadlines" && <Deadlines />}
-      {tab === "print" && <Print />}
-      {tab === "praxis" && <Praxis />}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ free rooms
+type Tab = "map" | "rooms" | "deadlines" | "print" | "praxis";
 
 const VVZ_KEY = "hwr-vvz-slots";
 
-function Rooms() {
+export default function Campus() {
   const { lectures, showToast } = useData();
-  const now = useNow(60_000);
+  const [tab, setTab] = useState<Tab>("map");
   const [campus, setCampus] = useState<CampusId>("lichtenberg");
   const [busy, setBusy] = useState(false);
+  const [focusRoom, setFocusRoom] = useState<string | null>(null);
   const [cache, setCache] = useState<{ ts: number; slots: RoomSlot[] } | null>(() => JSON.parse(localStorage.getItem(VVZ_KEY) ?? "null"));
 
-  async function load() {
+  async function loadVvz() {
     setBusy(true);
     try {
       const first = await samFetch("/de/vorlesungsverzeichnis.php");
@@ -70,7 +48,6 @@ function Rooms() {
     }
   }
 
-  // Own timetable as extra source (rooms the VVZ page may not list).
   const slots = useMemo(() => {
     const own: RoomSlot[] = lectures
       .filter((l) => l.effectiveRoom && !l.online && !l.effectiveCancelled)
@@ -81,17 +58,87 @@ function Rooms() {
       });
     return [...(cache?.slots ?? []), ...own];
   }, [cache, lectures]);
+
+  return (
+    <div className="animate-fade-up space-y-3">
+      <Segmented<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "map", label: "3D-Karte" },
+          { value: "rooms", label: "Freie Räume" },
+          { value: "deadlines", label: "Fristen" },
+          { value: "print", label: "Drucken" },
+          { value: "praxis", label: "Praxis" },
+        ]}
+      />
+      {tab === "map" && (
+        <CampusMap3D
+          campus={campus}
+          onCampusChange={(c) => {
+            setCampus(c);
+            setFocusRoom(null);
+          }}
+          slots={slots}
+          lectures={lectures}
+          cacheTs={cache?.ts ?? null}
+          busy={busy}
+          onLoadVvz={loadVvz}
+          initialRoomCode={focusRoom}
+        />
+      )}
+      {tab === "rooms" && (
+        <Rooms
+          campus={campus}
+          onCampusChange={setCampus}
+          slots={slots}
+          cacheTs={cache?.ts ?? null}
+          busy={busy}
+          onLoad={loadVvz}
+          onSelectRoom={(room) => {
+            setFocusRoom(room);
+            setTab("map");
+          }}
+        />
+      )}
+      {tab === "deadlines" && <Deadlines />}
+      {tab === "print" && <Print />}
+      {tab === "praxis" && <Praxis />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ free rooms
+
+function Rooms({
+  campus,
+  onCampusChange,
+  slots,
+  cacheTs,
+  busy,
+  onLoad,
+  onSelectRoom,
+}: {
+  campus: CampusId;
+  onCampusChange: (c: CampusId) => void;
+  slots: RoomSlot[];
+  cacheTs: number | null;
+  busy: boolean;
+  onLoad: () => void;
+  onSelectRoom: (room: string) => void;
+}) {
+  const now = useNow(60_000);
   const [h, m] = hm(now).split(":").map(Number);
   const free = freeRooms(slots, weekdayOfKey(berlinDateKey(now)), h * 60 + m, campus);
 
   return (
     <Card className="space-y-3 p-4">
-      <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={load} disabled={busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} VVZ laden</Button>}>
+      <SectionTitle right={<Button variant="ghost" className="px-2 py-1 text-xs" onClick={onLoad} disabled={busy}>{busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} VVZ laden</Button>}>
         Freier Lernraum jetzt
       </SectionTitle>
-      <Segmented<CampusId> value={campus} onChange={setCampus} options={(Object.keys(CAMPUSES) as CampusId[]).map((c) => ({ value: c, label: CAMPUSES[c].name.replace("Campus ", "") }))} />
+      <Segmented<CampusId> value={campus} onChange={onCampusChange} options={(Object.keys(CAMPUSES) as CampusId[]).map((c) => ({ value: c, label: CAMPUSES[c].name.replace("Campus ", "") }))} />
       <p className="text-xs text-slate-500">
-        Abgleich der Belegung aus dem S.A.M.-Vorlesungsverzeichnis {cache ? `(Stand ${fmtDateTime(cache.ts)})` : "(noch nicht geladen)"} und deinem Stundenplan. Räume ohne Eintrag dort fehlen – vor Ort kurz prüfen.
+        Abgleich der Belegung aus dem S.A.M.-Vorlesungsverzeichnis {cacheTs ? `(Stand ${fmtDateTime(cacheTs)})` : "(noch nicht geladen)"} und deinem Stundenplan. Räume ohne Eintrag dort fehlen – vor Ort kurz prüfen.
       </p>
       {free.length === 0 ? (
         <p className="text-sm text-slate-400">{slots.length ? "Gerade kein freier Raum bekannt." : "Erst „VVZ laden“ tippen."}</p>
@@ -100,13 +147,18 @@ function Rooms() {
           {free.slice(0, 40).map((r) => {
             const info = roomInfo(r.room);
             return (
-              <li key={r.room} className="flex items-center gap-2 py-2 text-sm">
-                <DoorOpen className="h-4 w-4 text-green-400" />
-                <span className="font-medium">{r.room}</span>
-                <span className="text-xs text-slate-400">{[info.house && `Haus ${info.house}`, info.floor].filter(Boolean).join(" · ")}</span>
-                <Badge tone={r.freeMin === null ? "green" : r.freeMin < 30 ? "amber" : "teal"} className="ml-auto">
-                  {r.freeMin === null ? "heute frei" : `noch ${r.freeMin} min`}
-                </Badge>
+              <li key={r.room}>
+                <button
+                  onClick={() => onSelectRoom(r.room)}
+                  className="flex w-full items-center gap-2 py-2 text-left text-sm hover:bg-slate-900/[0.03] dark:hover:bg-white/5"
+                >
+                  <DoorOpen className="h-4 w-4 text-green-400" />
+                  <span className="font-medium">{r.room}</span>
+                  <span className="text-xs text-slate-400">{[info.house && `Haus ${info.house}`, info.floor].filter(Boolean).join(" · ")}</span>
+                  <Badge tone={r.freeMin === null ? "green" : r.freeMin < 30 ? "amber" : "teal"} className="ml-auto">
+                    {r.freeMin === null ? "heute frei" : `noch ${r.freeMin} min`}
+                  </Badge>
+                </button>
               </li>
             );
           })}
