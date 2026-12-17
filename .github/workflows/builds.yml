@@ -1,4 +1,4 @@
-# Builds HWR-App for Windows (installer + portable .exe), macOS (.dmg/.app), Android (.apk, signed
+# Builds HWR-App for Windows (installer + portable .exe + updater .exe), macOS (.dmg/.app), Android (.apk, signed
 # .aab with keystore secrets) and iOS (.ipa) on every push to main. A tag like v2.1.0 additionally
 # publishes the files as a GitHub release – the apps' auto-update reads releases/latest.
 #
@@ -66,7 +66,8 @@ jobs:
       - name: Build Windows updater (.exe)
         shell: cmd
         run: |
-          updater\build.bat
+          call updater\build.bat
+          if errorlevel 1 exit /b %errorlevel%
           copy /Y updater\HWR-App-Updater.exe HWR-App-Updater.exe
       - uses: actions/upload-artifact@v4
         with:
