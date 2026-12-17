@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -1325,19 +1327,617 @@ namespace HwrAppUpdater
         }
     }
 
+    internal sealed class UiTheme
+    {
+        public bool IsDark { get; private set; }
+        public Color Bg { get; private set; }
+        public Color Card { get; private set; }
+        public Color Raised { get; private set; }
+        public Color RaisedHover { get; private set; }
+        public Color Border { get; private set; }
+        public Color TextPrimary { get; private set; }
+        public Color TextSecondary { get; private set; }
+        public Color TextMuted { get; private set; }
+        public Color AccentBg { get; private set; }
+        public Color AccentHover { get; private set; }
+        public Color AccentPress { get; private set; }
+        public Color AccentText { get; private set; }
+        public Color AccentInk { get; private set; }
+        public Color DisabledBg { get; private set; }
+        public Color DisabledText { get; private set; }
+        public Color Success { get; private set; }
+        public Color Error { get; private set; }
+        public Color Track { get; private set; }
+        public Color FocusRing { get; private set; }
+
+        public static UiTheme Detect()
+        {
+            bool dark = false;
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val is int && (int)val == 0)
+                        {
+                            dark = true;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                dark = false;
+            }
+
+            return dark ? CreateDark() : CreateLight();
+        }
+
+        private static UiTheme CreateLight()
+        {
+            return new UiTheme
+            {
+                IsDark = false,
+                Bg = Color.FromArgb(247, 246, 243),
+                Card = Color.FromArgb(255, 255, 255),
+                Raised = Color.FromArgb(239, 237, 232),
+                RaisedHover = Color.FromArgb(230, 227, 220),
+                Border = Color.FromArgb(228, 225, 218),
+                TextPrimary = Color.FromArgb(23, 22, 20),
+                TextSecondary = Color.FromArgb(87, 83, 78),
+                TextMuted = Color.FromArgb(120, 113, 108),
+                AccentBg = Color.FromArgb(29, 78, 216),
+                AccentHover = Color.FromArgb(30, 64, 175),
+                AccentPress = Color.FromArgb(30, 58, 138),
+                AccentText = Color.White,
+                AccentInk = Color.FromArgb(29, 78, 216),
+                DisabledBg = Color.FromArgb(214, 211, 205),
+                DisabledText = Color.FromArgb(138, 132, 124),
+                Success = Color.FromArgb(21, 128, 61),
+                Error = Color.FromArgb(185, 28, 28),
+                Track = Color.FromArgb(231, 229, 224),
+                FocusRing = Color.FromArgb(29, 78, 216)
+            };
+        }
+
+        private static UiTheme CreateDark()
+        {
+            return new UiTheme
+            {
+                IsDark = true,
+                Bg = Color.FromArgb(20, 20, 19),
+                Card = Color.FromArgb(28, 27, 26),
+                Raised = Color.FromArgb(38, 37, 35),
+                RaisedHover = Color.FromArgb(48, 46, 43),
+                Border = Color.FromArgb(46, 44, 41),
+                TextPrimary = Color.FromArgb(239, 236, 230),
+                TextSecondary = Color.FromArgb(168, 162, 158),
+                TextMuted = Color.FromArgb(126, 120, 114),
+                AccentBg = Color.FromArgb(239, 236, 230),
+                AccentHover = Color.FromArgb(255, 255, 255),
+                AccentPress = Color.FromArgb(214, 211, 205),
+                AccentText = Color.FromArgb(20, 20, 19),
+                AccentInk = Color.FromArgb(96, 165, 250),
+                DisabledBg = Color.FromArgb(42, 41, 39),
+                DisabledText = Color.FromArgb(107, 102, 96),
+                Success = Color.FromArgb(76, 195, 138),
+                Error = Color.FromArgb(229, 72, 77),
+                Track = Color.FromArgb(43, 42, 39),
+                FocusRing = Color.FromArgb(96, 165, 250)
+            };
+        }
+    }
+
+    internal static class UiDraw
+    {
+        public static GraphicsPath CreateRoundedRect(RectangleF bounds, float radius)
+        {
+            var path = new GraphicsPath();
+            if (radius <= 0.5f || bounds.Width <= 1f || bounds.Height <= 1f)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+
+            float d = Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height));
+            path.AddArc(bounds.X, bounds.Y, d, d, 180f, 90f);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270f, 90f);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0f, 90f);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90f, 90f);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    internal sealed class RoundedPanel : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color SurfaceColor { get; set; }
+        public Color BorderColor { get; set; }
+
+        public RoundedPanel()
+        {
+            CornerRadius = 12;
+            SurfaceColor = Color.White;
+            BorderColor = Color.LightGray;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color parentBg = Parent != null ? Parent.BackColor : BackColor;
+            using (var clearBrush = new SolidBrush(parentBg))
+            {
+                e.Graphics.FillRectangle(clearBrush, ClientRectangle);
+            }
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = UiDraw.CreateRoundedRect(rect, CornerRadius))
+            using (var fill = new SolidBrush(SurfaceColor))
+            using (var pen = new Pen(BorderColor, 1f))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+        }
+    }
+
+    internal enum RoundedButtonKind
+    {
+        Primary,
+        Secondary,
+        Quiet
+    }
+
+    internal sealed class RoundedButton : Control
+    {
+        private readonly UiTheme _theme;
+        private readonly RoundedButtonKind _kind;
+        private bool _hovered;
+        private bool _pressed;
+
+        public int CornerRadius { get; set; }
+
+        public RoundedButton(UiTheme theme, RoundedButtonKind kind)
+        {
+            _theme = theme;
+            _kind = kind;
+            CornerRadius = kind == RoundedButtonKind.Quiet ? 6 : 8;
+            Cursor = Cursors.Hand;
+            TabStop = true;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.StandardClick, true);
+            DoubleBuffered = true;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            _hovered = true;
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            _hovered = false;
+            _pressed = false;
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button == MouseButtons.Left && Enabled)
+            {
+                Focus();
+                _pressed = true;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (_pressed)
+            {
+                _pressed = false;
+                Invalidate();
+            }
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (Enabled && (e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter))
+            {
+                OnClick(EventArgs.Empty);
+                e.Handled = true;
+            }
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
+            if (!Enabled)
+            {
+                _hovered = false;
+                _pressed = false;
+            }
+            Invalidate();
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.Bg;
+            using (var clearBrush = new SolidBrush(parentBg))
+            {
+                e.Graphics.FillRectangle(clearBrush, ClientRectangle);
+            }
+
+            Color fill;
+            Color text;
+            Color border = Color.Empty;
+
+            if (!Enabled)
+            {
+                fill = _kind == RoundedButtonKind.Quiet ? parentBg : _theme.DisabledBg;
+                text = _theme.DisabledText;
+                if (_kind != RoundedButtonKind.Primary)
+                {
+                    border = _theme.Border;
+                }
+            }
+            else if (_kind == RoundedButtonKind.Primary)
+            {
+                fill = _pressed ? _theme.AccentPress : (_hovered ? _theme.AccentHover : _theme.AccentBg);
+                text = _theme.AccentText;
+            }
+            else if (_kind == RoundedButtonKind.Secondary)
+            {
+                fill = _pressed ? _theme.Border : (_hovered ? _theme.RaisedHover : _theme.Raised);
+                text = _theme.TextPrimary;
+                border = _theme.Border;
+            }
+            else
+            {
+                fill = _pressed ? _theme.RaisedHover : (_hovered ? _theme.Raised : _theme.Card);
+                text = _theme.TextSecondary;
+                border = _theme.Border;
+            }
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = UiDraw.CreateRoundedRect(rect, CornerRadius))
+            using (var brush = new SolidBrush(fill))
+            {
+                e.Graphics.FillPath(brush, path);
+                if (border != Color.Empty)
+                {
+                    using (var pen = new Pen(border, 1f))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+                if (Focused && ShowFocusCues)
+                {
+                    var focusRect = new RectangleF(2f, 2f, Width - 4.5f, Height - 4.5f);
+                    using (GraphicsPath focusPath = UiDraw.CreateRoundedRect(focusRect, Math.Max(2f, CornerRadius - 2f)))
+                    using (var focusPen = new Pen(_theme.FocusRing, 1.5f))
+                    {
+                        e.Graphics.DrawPath(focusPen, focusPath);
+                    }
+                }
+            }
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                Font,
+                ClientRectangle,
+                text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    internal sealed class SmoothProgressBar : Control
+    {
+        private readonly UiTheme _theme;
+        private readonly System.Windows.Forms.Timer _timer;
+        private int _value;
+        private bool _indeterminate;
+        private bool _completed;
+        private float _phase;
+
+        public int Value
+        {
+            get { return _value; }
+            set
+            {
+                int clamped = Math.Max(0, Math.Min(100, value));
+                if (_value != clamped)
+                {
+                    _value = clamped;
+                    Invalidate();
+                }
+            }
+        }
+
+        public bool Indeterminate
+        {
+            get { return _indeterminate; }
+            set
+            {
+                if (_indeterminate != value)
+                {
+                    _indeterminate = value;
+                    if (_indeterminate)
+                    {
+                        _phase = 0f;
+                        _timer.Start();
+                    }
+                    else
+                    {
+                        _timer.Stop();
+                    }
+                    Invalidate();
+                }
+            }
+        }
+
+        public bool Completed
+        {
+            get { return _completed; }
+            set
+            {
+                if (_completed != value)
+                {
+                    _completed = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public SmoothProgressBar(UiTheme theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+            _timer = new System.Windows.Forms.Timer();
+            _timer.Interval = 24;
+            _timer.Tick += delegate
+            {
+                _phase += 0.025f;
+                if (_phase > 1.35f)
+                {
+                    _phase = -0.35f;
+                }
+                Invalidate();
+            };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _timer.Stop();
+                _timer.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.Bg;
+            using (var clearBrush = new SolidBrush(parentBg))
+            {
+                e.Graphics.FillRectangle(clearBrush, ClientRectangle);
+            }
+
+            float radius = Height / 2f;
+            var trackRect = new RectangleF(0f, 0f, Width - 0.5f, Height - 0.5f);
+            using (GraphicsPath trackPath = UiDraw.CreateRoundedRect(trackRect, radius))
+            using (var trackBrush = new SolidBrush(_theme.Track))
+            {
+                e.Graphics.FillPath(trackBrush, trackPath);
+                e.Graphics.SetClip(trackPath);
+
+                Color fillColor = _completed ? _theme.Success : _theme.AccentInk;
+                using (var fillBrush = new SolidBrush(fillColor))
+                {
+                    if (_indeterminate)
+                    {
+                        float barWidth = Math.Max(40f, Width * 0.28f);
+                        float x = _phase * Width;
+                        var barRect = new RectangleF(x, 0f, barWidth, Height);
+                        using (GraphicsPath barPath = UiDraw.CreateRoundedRect(barRect, radius))
+                        {
+                            e.Graphics.FillPath(fillBrush, barPath);
+                        }
+                    }
+                    else if (_value > 0)
+                    {
+                        float fillWidth = Math.Max(Height, (Width * _value) / 100f);
+                        var barRect = new RectangleF(0f, 0f, Math.Min(Width, fillWidth), Height);
+                        using (GraphicsPath barPath = UiDraw.CreateRoundedRect(barRect, radius))
+                        {
+                            e.Graphics.FillPath(fillBrush, barPath);
+                        }
+                    }
+                }
+                e.Graphics.ResetClip();
+            }
+        }
+    }
+
+    internal sealed class VersionTransitionPanel : Control
+    {
+        private readonly UiTheme _theme;
+        private readonly Font _fontBadge;
+        private readonly Font _fontMeta;
+        private readonly Font _fontVersion;
+        private readonly Font _fontVersionTarget;
+
+        public string StatusLabel { get; set; }
+        public Color DotColor { get; set; }
+        public string MetaText { get; set; }
+        public string FromVersion { get; set; }
+        public string ToVersion { get; set; }
+        public bool HighlightTarget { get; set; }
+
+        public VersionTransitionPanel(UiTheme theme)
+        {
+            _theme = theme;
+            StatusLabel = "Prüfe GitHub Releases";
+            DotColor = theme.TextMuted;
+            MetaText = string.Empty;
+            FromVersion = string.Empty;
+            ToVersion = string.Empty;
+            _fontBadge = new Font("Segoe UI Semibold", 8.75f, FontStyle.Regular, GraphicsUnit.Point);
+            _fontMeta = new Font("Consolas", 8.5f, FontStyle.Regular, GraphicsUnit.Point);
+            _fontVersion = new Font("Consolas", 13.5f, FontStyle.Regular, GraphicsUnit.Point);
+            _fontVersionTarget = new Font("Consolas", 13.5f, FontStyle.Bold, GraphicsUnit.Point);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            DoubleBuffered = true;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _fontBadge.Dispose();
+                _fontMeta.Dispose();
+                _fontVersion.Dispose();
+                _fontVersionTarget.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            using (var bg = new SolidBrush(_theme.Card))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            // Row 1: live status dot + status label + right-aligned meta
+            int padX = 16;
+            int dotSize = 8;
+            using (var dotBrush = new SolidBrush(DotColor))
+            {
+                g.FillEllipse(dotBrush, padX, 16, dotSize, dotSize);
+            }
+
+            TextRenderer.DrawText(
+                g,
+                StatusLabel ?? string.Empty,
+                _fontBadge,
+                new Point(padX + dotSize + 8, 12),
+                _theme.TextSecondary,
+                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+
+            if (!string.IsNullOrEmpty(MetaText))
+            {
+                var metaRect = new Rectangle(padX + 140, 13, Width - (padX * 2) - 140, 18);
+                TextRenderer.DrawText(
+                    g,
+                    MetaText,
+                    _fontMeta,
+                    metaRect,
+                    _theme.TextMuted,
+                    TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            }
+
+            // Row 2: version transition (e.g. v2.1.4 -> v2.2.0)
+            int yVer = 36;
+            string fromText = string.IsNullOrEmpty(FromVersion) ? "Nicht installiert" : ("v" + FromVersion);
+            string toText = string.IsNullOrEmpty(ToVersion) ? string.Empty : ("v" + ToVersion);
+
+            if (string.IsNullOrEmpty(toText) || string.Equals(FromVersion, ToVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                Color singleColor = string.IsNullOrEmpty(FromVersion) ? _theme.TextMuted : _theme.TextPrimary;
+                TextRenderer.DrawText(
+                    g,
+                    fromText,
+                    string.IsNullOrEmpty(FromVersion) ? _fontVersion : _fontVersionTarget,
+                    new Point(padX, yVer),
+                    singleColor,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            }
+            else
+            {
+                Size fromSize = TextRenderer.MeasureText(g, fromText, _fontVersion, Size.Empty, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(
+                    g,
+                    fromText,
+                    _fontVersion,
+                    new Point(padX, yVer),
+                    _theme.TextMuted,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+
+                int arrowX = padX + fromSize.Width + 12;
+                int arrowY = yVer + (fromSize.Height / 2);
+                using (var arrowPen = new Pen(_theme.TextMuted, 1.5f))
+                {
+                    arrowPen.StartCap = LineCap.Round;
+                    arrowPen.EndCap = LineCap.Round;
+                    arrowPen.LineJoin = LineJoin.Round;
+                    g.DrawLine(arrowPen, arrowX, arrowY, arrowX + 16, arrowY);
+                    g.DrawLine(arrowPen, arrowX + 11, arrowY - 4, arrowX + 16, arrowY);
+                    g.DrawLine(arrowPen, arrowX + 11, arrowY + 4, arrowX + 16, arrowY);
+                }
+
+                TextRenderer.DrawText(
+                    g,
+                    toText,
+                    _fontVersionTarget,
+                    new Point(arrowX + 28, yVer),
+                    HighlightTarget ? _theme.AccentInk : _theme.TextPrimary,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            }
+
+            // Bottom hairline separating version strip from target path row
+            using (var pen = new Pen(_theme.Border, 1f))
+            {
+                g.DrawLine(pen, padX, Height - 1, Width - padX, Height - 1);
+            }
+        }
+    }
+
     internal sealed class UpdaterForm : Form
     {
-        private static readonly Color ColorBg = Color.White;
-        private static readonly Color ColorCard = Color.FromArgb(248, 250, 252);
-        private static readonly Color ColorBorder = Color.FromArgb(226, 232, 240);
-        private static readonly Color ColorText = Color.FromArgb(15, 23, 42);
-        private static readonly Color ColorMuted = Color.FromArgb(100, 116, 139);
-        private static readonly Color ColorAccent = Color.FromArgb(37, 99, 235);
-        private static readonly Color ColorAccentHover = Color.FromArgb(29, 78, 216);
-        private static readonly Color ColorSuccess = Color.FromArgb(22, 163, 74);
-        private static readonly Color ColorError = Color.FromArgb(220, 38, 38);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
         private readonly UpdaterOptions _options;
+        private readonly UiTheme _theme;
         private string _targetExe;
         private string _installedVersion;
         private ReleaseInfo _latestRelease;
@@ -1349,16 +1949,16 @@ namespace HwrAppUpdater
         private CancellationTokenSource _cts;
 
         private PictureBox _picIcon;
-        private Label _lblInstalledValue;
-        private Label _lblLatestValue;
+        private VersionTransitionPanel _versionPanel;
         private Label _lblTargetValue;
-        private Button _btnBrowse;
+        private RoundedButton _btnBrowse;
         private TextBox _txtNotes;
         private Label _lblStatus;
-        private ProgressBar _progressBar;
+        private Label _lblMeta;
+        private SmoothProgressBar _progressBar;
         private CheckBox _chkLaunch;
-        private Button _btnSecondary;
-        private Button _btnPrimary;
+        private RoundedButton _btnSecondary;
+        private RoundedButton _btnPrimary;
         private ToolTip _toolTip;
 
         public int ExitCode { get; private set; }
@@ -1366,10 +1966,37 @@ namespace HwrAppUpdater
         public UpdaterForm(UpdaterOptions options)
         {
             _options = options;
+            _theme = UiTheme.Detect();
             _targetExe = UpdaterCore.ResolveTargetPath(options.TargetPath);
             _installedVersion = UpdaterCore.GetInstalledVersion(_targetExe);
             InitializeUi();
             RefreshTargetLabels();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ApplyNativeTitlebarTheme();
+        }
+
+        private void ApplyNativeTitlebarTheme()
+        {
+            if (!_theme.IsDark)
+            {
+                return;
+            }
+            try
+            {
+                int dark = 1;
+                if (DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(Handle, 19, ref dark, sizeof(int));
+                }
+            }
+            catch
+            {
+                // Ignore on older Windows versions without DWM dark titlebar support.
+            }
         }
 
         private void InitializeUi()
@@ -1377,13 +2004,13 @@ namespace HwrAppUpdater
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "HWR App Updater";
-            ClientSize = new Size(520, 440);
+            ClientSize = new Size(544, 464);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = ColorBg;
-            ForeColor = ColorText;
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Regular, GraphicsUnit.Point);
+            BackColor = _theme.Bg;
+            ForeColor = _theme.TextPrimary;
+            Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
 
             _toolTip = new ToolTip();
 
@@ -1401,27 +2028,20 @@ namespace HwrAppUpdater
                 // Ignore if icon cannot be extracted.
             }
 
-            // Header
+            // Header (72px, 4px grid)
             var headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 76,
-                BackColor = ColorBg,
-                Padding = new Padding(20, 16, 20, 12)
-            };
-            headerPanel.Paint += delegate(object s, PaintEventArgs e)
-            {
-                using (var pen = new Pen(ColorBorder, 1))
-                {
-                    e.Graphics.DrawLine(pen, 0, headerPanel.Height - 1, headerPanel.Width, headerPanel.Height - 1);
-                }
+                Height = 72,
+                BackColor = _theme.Bg
             };
 
             _picIcon = new PictureBox
             {
-                Location = new Point(20, 18),
-                Size = new Size(40, 40),
-                SizeMode = PictureBoxSizeMode.Zoom
+                Location = new Point(24, 18),
+                Size = new Size(36, 36),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = _theme.Bg
             };
             if (appIcon != null)
             {
@@ -1433,231 +2053,201 @@ namespace HwrAppUpdater
                 Text = "HWR App Updater",
                 Location = new Point(72, 16),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 13.5f, FontStyle.Bold, GraphicsUnit.Point),
-                ForeColor = ColorText
+                Font = new Font("Segoe UI Semibold", 12.5f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextPrimary,
+                BackColor = _theme.Bg
             };
 
             var lblSubtitle = new Label
             {
-                Text = "Aktualisiert die HWR App direkt – ohne Setup-Datei",
-                Location = new Point(73, 43),
+                Text = "HWR Berlin (FB2) · Direkt-Update ohne Setup",
+                Location = new Point(72, 40),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorMuted
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextMuted,
+                BackColor = _theme.Bg
             };
 
             headerPanel.Controls.Add(_picIcon);
             headerPanel.Controls.Add(lblTitle);
             headerPanel.Controls.Add(lblSubtitle);
 
-            // Footer
+            // Footer (64px, 4px grid)
             var footerPanel = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 58,
-                BackColor = ColorCard
+                Height = 64,
+                BackColor = _theme.Bg
             };
             footerPanel.Paint += delegate(object s, PaintEventArgs e)
             {
-                using (var pen = new Pen(ColorBorder, 1))
+                using (var pen = new Pen(_theme.Border, 1f))
                 {
-                    e.Graphics.DrawLine(pen, 0, 0, footerPanel.Width, 0);
+                    e.Graphics.DrawLine(pen, 24, 0, footerPanel.Width - 24, 0);
                 }
             };
 
             _chkLaunch = new CheckBox
             {
-                Text = "HWR App nach Update starten",
+                Text = "Nach Update starten",
                 Checked = !_options.NoLaunch,
                 AutoSize = true,
-                Location = new Point(20, 19),
+                Location = new Point(24, 22),
                 Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorText
+                ForeColor = _theme.TextSecondary,
+                BackColor = _theme.Bg
             };
 
-            _btnSecondary = new Button
+            _btnSecondary = new RoundedButton(_theme, RoundedButtonKind.Secondary)
             {
                 Text = "Erneut prüfen",
-                Size = new Size(112, 32),
-                Location = new Point(244, 13),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = ColorBg,
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                Cursor = Cursors.Hand
+                Size = new Size(116, 36),
+                Location = new Point(252, 14),
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point)
             };
-            _btnSecondary.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-            _btnSecondary.FlatAppearance.BorderSize = 1;
-            _btnSecondary.FlatAppearance.MouseOverBackColor = Color.FromArgb(241, 245, 249);
             _btnSecondary.Click += OnSecondaryClick;
 
-            _btnPrimary = new Button
+            _btnPrimary = new RoundedButton(_theme, RoundedButtonKind.Primary)
             {
-                Text = "Jetzt aktualisieren",
-                Size = new Size(138, 32),
-                Location = new Point(362, 13),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = ColorAccent,
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Point),
-                Cursor = Cursors.Hand,
+                Text = "Aktualisieren",
+                Size = new Size(144, 36),
+                Location = new Point(376, 14),
+                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Regular, GraphicsUnit.Point),
                 Enabled = false
             };
-            _btnPrimary.FlatAppearance.BorderSize = 0;
-            _btnPrimary.FlatAppearance.MouseOverBackColor = ColorAccentHover;
             _btnPrimary.Click += OnPrimaryClick;
-            _btnPrimary.EnabledChanged += delegate
-            {
-                _btnPrimary.BackColor = _btnPrimary.Enabled ? ColorAccent : Color.FromArgb(148, 163, 184);
-            };
 
             footerPanel.Controls.Add(_chkLaunch);
             footerPanel.Controls.Add(_btnSecondary);
             footerPanel.Controls.Add(_btnPrimary);
 
-            // Body
+            // Body (328px tall)
             var bodyPanel = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = ColorBg,
-                Padding = new Padding(20, 14, 20, 12)
+                BackColor = _theme.Bg
             };
 
-            var infoCard = new Panel
+            var infoCard = new RoundedPanel
             {
-                Location = new Point(20, 14),
-                Size = new Size(480, 96),
-                BackColor = ColorCard
-            };
-            infoCard.Paint += delegate(object s, PaintEventArgs e)
-            {
-                using (var pen = new Pen(ColorBorder, 1))
-                {
-                    e.Graphics.DrawRectangle(pen, 0, 0, infoCard.Width - 1, infoCard.Height - 1);
-                }
+                Location = new Point(24, 4),
+                Size = new Size(496, 116),
+                CornerRadius = 12,
+                SurfaceColor = _theme.Card,
+                BorderColor = _theme.Border,
+                BackColor = _theme.Card
             };
 
-            var lblInstalledKey = new Label
+            _versionPanel = new VersionTransitionPanel(_theme)
             {
-                Text = "Installiert:",
-                Location = new Point(14, 12),
-                Size = new Size(116, 20),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorMuted
-            };
-            _lblInstalledValue = new Label
-            {
-                Location = new Point(132, 12),
-                Size = new Size(334, 20),
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Point),
-                ForeColor = ColorText
-            };
-
-            var lblLatestKey = new Label
-            {
-                Text = "Neueste Version:",
-                Location = new Point(14, 38),
-                Size = new Size(116, 20),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorMuted
-            };
-            _lblLatestValue = new Label
-            {
-                Text = "Wird geprüft …",
-                Location = new Point(132, 38),
-                Size = new Size(334, 20),
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Point),
-                ForeColor = ColorText
+                Location = new Point(1, 1),
+                Size = new Size(494, 71),
+                BackColor = _theme.Card
             };
 
             var lblTargetKey = new Label
             {
-                Text = "Ziel:",
-                Location = new Point(14, 64),
-                Size = new Size(116, 20),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorMuted
+                Text = "Ziel",
+                Location = new Point(16, 84),
+                Size = new Size(36, 20),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextMuted,
+                BackColor = _theme.Card
             };
+
             _lblTargetValue = new Label
             {
-                Location = new Point(132, 64),
-                Size = new Size(254, 20),
+                Location = new Point(56, 85),
+                Size = new Size(348, 20),
                 AutoEllipsis = true,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorText
+                Font = new Font("Consolas", 8.5f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextSecondary,
+                BackColor = _theme.Card
             };
 
-            _btnBrowse = new Button
+            _btnBrowse = new RoundedButton(_theme, RoundedButtonKind.Quiet)
             {
-                Text = "Ändern…",
-                Location = new Point(392, 60),
-                Size = new Size(76, 26),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = ColorBg,
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular, GraphicsUnit.Point),
-                Cursor = Cursors.Hand
+                Text = "Ändern",
+                Location = new Point(412, 80),
+                Size = new Size(68, 28),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Regular, GraphicsUnit.Point)
             };
-            _btnBrowse.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-            _btnBrowse.FlatAppearance.BorderSize = 1;
-            _btnBrowse.FlatAppearance.MouseOverBackColor = Color.FromArgb(241, 245, 249);
             _btnBrowse.Click += OnBrowseTargetClick;
 
-            infoCard.Controls.Add(lblInstalledKey);
-            infoCard.Controls.Add(_lblInstalledValue);
-            infoCard.Controls.Add(lblLatestKey);
-            infoCard.Controls.Add(_lblLatestValue);
+            infoCard.Controls.Add(_versionPanel);
             infoCard.Controls.Add(lblTargetKey);
             infoCard.Controls.Add(_lblTargetValue);
             infoCard.Controls.Add(_btnBrowse);
 
             var lblNotesHeader = new Label
             {
-                Text = "Änderungen in dieser Version",
-                Location = new Point(20, 120),
+                Text = "Änderungen",
+                Location = new Point(24, 136),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold, GraphicsUnit.Point),
-                ForeColor = Color.FromArgb(71, 85, 105)
+                Font = new Font("Segoe UI Semibold", 9f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextSecondary,
+                BackColor = _theme.Bg
+            };
+
+            var notesCard = new RoundedPanel
+            {
+                Location = new Point(24, 160),
+                Size = new Size(496, 112),
+                CornerRadius = 12,
+                SurfaceColor = _theme.Card,
+                BorderColor = _theme.Border,
+                BackColor = _theme.Card,
+                Padding = new Padding(12)
             };
 
             _txtNotes = new TextBox
             {
-                Location = new Point(20, 142),
-                Size = new Size(480, 106),
+                Dock = DockStyle.Fill,
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BorderStyle = BorderStyle.FixedSingle,
-                BackColor = ColorCard,
-                ForeColor = ColorText,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                Text = "Suche nach dem neuesten Release auf GitHub …"
+                BorderStyle = BorderStyle.None,
+                BackColor = _theme.Card,
+                ForeColor = _theme.TextSecondary,
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
+                Text = "Lade Release-Hinweise …"
             };
+            notesCard.Controls.Add(_txtNotes);
 
             _lblStatus = new Label
             {
-                Text = "Verbinde mit GitHub Releases …",
-                Location = new Point(20, 258),
-                Size = new Size(480, 20),
+                Text = "Verbinde mit GitHub Releases",
+                Location = new Point(24, 288),
+                Size = new Size(348, 20),
                 AutoEllipsis = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point),
-                ForeColor = ColorMuted
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextSecondary,
+                BackColor = _theme.Bg
             };
 
-            _progressBar = new ProgressBar
+            _lblMeta = new Label
             {
-                Location = new Point(20, 281),
-                Size = new Size(480, 16),
-                Style = ProgressBarStyle.Continuous,
-                Minimum = 0,
-                Maximum = 100,
+                Text = string.Empty,
+                Location = new Point(376, 289),
+                Size = new Size(144, 20),
+                TextAlign = ContentAlignment.TopRight,
+                Font = new Font("Consolas", 8.5f, FontStyle.Regular, GraphicsUnit.Point),
+                ForeColor = _theme.TextMuted,
+                BackColor = _theme.Bg
+            };
+
+            _progressBar = new SmoothProgressBar(_theme)
+            {
+                Location = new Point(24, 312),
+                Size = new Size(496, 8),
                 Value = 0
             };
 
             bodyPanel.Controls.Add(infoCard);
             bodyPanel.Controls.Add(lblNotesHeader);
-            bodyPanel.Controls.Add(_txtNotes);
+            bodyPanel.Controls.Add(notesCard);
             bodyPanel.Controls.Add(_lblStatus);
+            bodyPanel.Controls.Add(_lblMeta);
             bodyPanel.Controls.Add(_progressBar);
 
             Controls.Add(bodyPanel);
@@ -1690,9 +2280,8 @@ namespace HwrAppUpdater
         private void RefreshTargetLabels()
         {
             _installedVersion = UpdaterCore.GetInstalledVersion(_targetExe);
-            _lblInstalledValue.Text = string.IsNullOrEmpty(_installedVersion)
-                ? "Nicht installiert"
-                : _installedVersion;
+            _versionPanel.FromVersion = _installedVersion ?? string.Empty;
+            _versionPanel.Invalidate();
             _lblTargetValue.Text = _targetExe;
             _toolTip.SetToolTip(_lblTargetValue, _targetExe);
         }
@@ -1736,11 +2325,19 @@ namespace HwrAppUpdater
             _checking = true;
             _updateCompleted = false;
             _latestRelease = null;
-            _lblLatestValue.Text = "Wird geprüft …";
-            _lblLatestValue.ForeColor = ColorText;
-            _lblStatus.Text = "Suche nach neuer Version auf GitHub …";
-            _lblStatus.ForeColor = ColorMuted;
-            _progressBar.Style = ProgressBarStyle.Marquee;
+
+            _versionPanel.StatusLabel = "Prüfe GitHub Releases";
+            _versionPanel.DotColor = _theme.TextMuted;
+            _versionPanel.MetaText = string.Empty;
+            _versionPanel.ToVersion = string.Empty;
+            _versionPanel.HighlightTarget = false;
+            _versionPanel.Invalidate();
+
+            _lblStatus.Text = "Suche nach neuem Release";
+            _lblStatus.ForeColor = _theme.TextSecondary;
+            _lblMeta.Text = string.Empty;
+            _progressBar.Completed = false;
+            _progressBar.Indeterminate = true;
             _btnBrowse.Enabled = false;
             _btnSecondary.Enabled = false;
             _btnPrimary.Enabled = false;
@@ -1756,18 +2353,13 @@ namespace HwrAppUpdater
                 ReleaseInfo release = await UpdaterCore.FetchLatestReleaseAsync(_options.Repo, _cts.Token);
                 _latestRelease = release;
 
-                string dateText = release.PublishedAt.HasValue
-                    ? string.Format(" ({0})", release.PublishedAt.Value.ToString("dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE")))
-                    : string.Empty;
-                string sizeText = release.Asset != null && release.Asset.Size > 0
-                    ? string.Format(" · {0}", UpdaterCore.FormatBytes(release.Asset.Size))
-                    : string.Empty;
-
-                _lblLatestValue.Text = string.Format("{0}{1}{2}", release.Version, dateText, sizeText);
+                string meta = BuildReleaseMeta(release);
+                _versionPanel.MetaText = meta;
+                _versionPanel.ToVersion = release.Version;
 
                 string notes = NormalizeNotes(release.Notes);
                 _txtNotes.Text = string.IsNullOrWhiteSpace(notes)
-                    ? "Keine Versionshinweise angegeben."
+                    ? "Keine Versionshinweise im Release hinterlegt"
                     : notes;
 
                 UpdateUiState();
@@ -1782,24 +2374,28 @@ namespace HwrAppUpdater
             }
             catch (OperationCanceledException)
             {
-                _lblStatus.Text = "Prüfung abgebrochen.";
-                _lblStatus.ForeColor = ColorMuted;
+                _versionPanel.StatusLabel = "Prüfung abgebrochen";
+                _versionPanel.DotColor = _theme.TextMuted;
+                _versionPanel.Invalidate();
+                _lblStatus.Text = "Prüfung abgebrochen";
+                _lblStatus.ForeColor = _theme.TextMuted;
             }
             catch (Exception ex)
             {
                 ExitCode = 1;
-                _lblLatestValue.Text = "Fehler beim Prüfen";
-                _lblLatestValue.ForeColor = ColorError;
+                _versionPanel.StatusLabel = "Prüfung fehlgeschlagen";
+                _versionPanel.DotColor = _theme.Error;
+                _versionPanel.Invalidate();
                 _txtNotes.Text = ex.Message;
-                _lblStatus.Text = string.Format("Prüfung fehlgeschlagen: {0}", ex.Message);
-                _lblStatus.ForeColor = ColorError;
+                _lblStatus.Text = ex.Message;
+                _lblStatus.ForeColor = _theme.Error;
             }
             finally
             {
                 _checking = false;
                 if (!_downloading)
                 {
-                    _progressBar.Style = ProgressBarStyle.Continuous;
+                    _progressBar.Indeterminate = false;
                     _progressBar.Value = _updateCompleted ? 100 : 0;
                     _btnBrowse.Enabled = true;
                     _btnSecondary.Enabled = true;
@@ -1811,6 +2407,24 @@ namespace HwrAppUpdater
                     }
                 }
             }
+        }
+
+        private static string BuildReleaseMeta(ReleaseInfo release)
+        {
+            var parts = new List<string>();
+            if (release.PublishedAt.HasValue)
+            {
+                parts.Add(release.PublishedAt.Value.ToString("dd.MM.yyyy", CultureInfo.GetCultureInfo("de-DE")));
+            }
+            if (release.Asset != null && release.Asset.Size > 0)
+            {
+                parts.Add(UpdaterCore.FormatBytes(release.Asset.Size));
+            }
+            if (release.Asset != null && !string.IsNullOrWhiteSpace(release.Asset.Digest))
+            {
+                parts.Add("SHA-256");
+            }
+            return string.Join(" · ", parts.ToArray());
         }
 
         private bool IsUpdateAvailableOrMissing()
@@ -1836,15 +2450,24 @@ namespace HwrAppUpdater
             bool missing = string.IsNullOrEmpty(_installedVersion);
             bool newer = !missing && UpdaterCore.CompareVersions(_latestRelease.Version, _installedVersion) > 0;
 
-            _progressBar.Style = ProgressBarStyle.Continuous;
+            _progressBar.Indeterminate = false;
+            _progressBar.Completed = _updateCompleted;
             _progressBar.Value = _updateCompleted ? 100 : 0;
             _btnBrowse.Enabled = true;
             _btnSecondary.Enabled = true;
+            _lblMeta.Text = string.Empty;
 
             if (_updateCompleted)
             {
-                _lblStatus.Text = string.Format("Version {0} ist installiert.", _latestRelease.Version);
-                _lblStatus.ForeColor = ColorSuccess;
+                _versionPanel.StatusLabel = "Aktualisiert";
+                _versionPanel.DotColor = _theme.Success;
+                _versionPanel.FromVersion = _latestRelease.Version;
+                _versionPanel.ToVersion = _latestRelease.Version;
+                _versionPanel.HighlightTarget = false;
+                _versionPanel.Invalidate();
+
+                _lblStatus.Text = string.Format("Version {0} installiert", _latestRelease.Version);
+                _lblStatus.ForeColor = _theme.Success;
                 _btnSecondary.Text = "Erneut prüfen";
                 _btnPrimary.Text = "HWR App starten";
                 _btnPrimary.Enabled = File.Exists(_targetExe);
@@ -1853,24 +2476,45 @@ namespace HwrAppUpdater
 
             if (missing)
             {
-                _lblStatus.Text = string.Format("Version {0} kann direkt in den Zielordner installiert werden.", _latestRelease.Version);
-                _lblStatus.ForeColor = ColorText;
+                _versionPanel.StatusLabel = "Bereit zur Installation";
+                _versionPanel.DotColor = _theme.AccentInk;
+                _versionPanel.FromVersion = string.Empty;
+                _versionPanel.ToVersion = _latestRelease.Version;
+                _versionPanel.HighlightTarget = true;
+                _versionPanel.Invalidate();
+
+                _lblStatus.Text = "Lädt direkt in den Zielordner ohne Setup";
+                _lblStatus.ForeColor = _theme.TextSecondary;
                 _btnSecondary.Text = "Erneut prüfen";
                 _btnPrimary.Text = "Installieren";
                 _btnPrimary.Enabled = true;
             }
             else if (newer || _options.Force)
             {
-                _lblStatus.Text = string.Format("Update verfügbar: {0} -> {1}", _installedVersion, _latestRelease.Version);
-                _lblStatus.ForeColor = ColorAccent;
+                _versionPanel.StatusLabel = "Update verfügbar";
+                _versionPanel.DotColor = _theme.AccentInk;
+                _versionPanel.FromVersion = _installedVersion;
+                _versionPanel.ToVersion = _latestRelease.Version;
+                _versionPanel.HighlightTarget = true;
+                _versionPanel.Invalidate();
+
+                _lblStatus.Text = "Ersetzt hwr-app.exe direkt vor Ort";
+                _lblStatus.ForeColor = _theme.TextSecondary;
                 _btnSecondary.Text = "Erneut prüfen";
-                _btnPrimary.Text = "Jetzt aktualisieren";
+                _btnPrimary.Text = "Aktualisieren";
                 _btnPrimary.Enabled = true;
             }
             else
             {
-                _lblStatus.Text = string.Format("Die HWR App ist aktuell (Version {0}).", _installedVersion);
-                _lblStatus.ForeColor = ColorSuccess;
+                _versionPanel.StatusLabel = "Aktuell";
+                _versionPanel.DotColor = _theme.Success;
+                _versionPanel.FromVersion = _installedVersion;
+                _versionPanel.ToVersion = _installedVersion;
+                _versionPanel.HighlightTarget = false;
+                _versionPanel.Invalidate();
+
+                _lblStatus.Text = string.Format("HWR App {0} ist auf dem neuesten Stand", _installedVersion);
+                _lblStatus.ForeColor = _theme.Success;
                 _btnSecondary.Text = "Neu installieren";
                 _btnPrimary.Text = "HWR App starten";
                 _btnPrimary.Enabled = true;
@@ -1890,10 +2534,17 @@ namespace HwrAppUpdater
             _btnPrimary.Enabled = false;
             _btnSecondary.Enabled = true;
             _btnSecondary.Text = "Abbrechen";
-            _progressBar.Style = ProgressBarStyle.Continuous;
+
+            _versionPanel.StatusLabel = "Wird aktualisiert";
+            _versionPanel.DotColor = _theme.AccentInk;
+            _versionPanel.Invalidate();
+
+            _progressBar.Completed = false;
+            _progressBar.Indeterminate = false;
             _progressBar.Value = 0;
-            _lblStatus.ForeColor = ColorText;
-            _lblStatus.Text = "Starte Download …";
+            _lblStatus.ForeColor = _theme.TextPrimary;
+            _lblStatus.Text = "Starte Download";
+            _lblMeta.Text = "0%";
 
             if (_cts != null)
             {
@@ -1910,26 +2561,28 @@ namespace HwrAppUpdater
                     string speedPart = p.BytesPerSecond > 1024
                         ? string.Format(" · {0}/s", UpdaterCore.FormatBytes((long)p.BytesPerSecond))
                         : string.Empty;
-                    _lblStatus.Text = string.Format("Lade Update … {0} / {1} ({2}%){3}",
+                    _lblStatus.Text = string.Format("Lade {0} / {1}{2}",
                         UpdaterCore.FormatBytes(p.BytesReceived),
                         UpdaterCore.FormatBytes(p.TotalBytes),
-                        pct,
                         speedPart);
+                    _lblMeta.Text = string.Format("{0}%", pct);
                 }
                 else
                 {
-                    _lblStatus.Text = string.Format("Lade Update … {0}", UpdaterCore.FormatBytes(p.BytesReceived));
+                    _lblStatus.Text = string.Format("Lade {0}", UpdaterCore.FormatBytes(p.BytesReceived));
+                    _lblMeta.Text = string.Empty;
                 }
             });
 
             var status = new Progress<string>(delegate(string msg)
             {
-                _lblStatus.Text = msg;
+                _lblStatus.Text = msg.TrimEnd(' ', '…', '.');
                 if (msg.StartsWith("Beende", StringComparison.Ordinal) || msg.StartsWith("Ersetze", StringComparison.Ordinal))
                 {
                     _isSwapping = true;
                     _btnSecondary.Enabled = false;
-                    _progressBar.Style = ProgressBarStyle.Marquee;
+                    _lblMeta.Text = string.Empty;
+                    _progressBar.Indeterminate = true;
                 }
             });
 
@@ -1955,26 +2608,31 @@ namespace HwrAppUpdater
             {
                 _isSwapping = false;
                 _downloading = false;
-                _progressBar.Style = ProgressBarStyle.Continuous;
+                _progressBar.Indeterminate = false;
                 _progressBar.Value = 0;
                 UpdateUiState();
-                _lblStatus.Text = "Update abgebrochen.";
-                _lblStatus.ForeColor = ColorMuted;
+                _lblStatus.Text = "Update abgebrochen";
+                _lblStatus.ForeColor = _theme.TextMuted;
             }
             catch (Exception ex)
             {
                 _isSwapping = false;
                 _downloading = false;
                 ExitCode = 1;
-                _progressBar.Style = ProgressBarStyle.Continuous;
+                _progressBar.Indeterminate = false;
+                _progressBar.Completed = false;
                 _progressBar.Value = 0;
+                _lblMeta.Text = string.Empty;
+                _versionPanel.StatusLabel = "Update fehlgeschlagen";
+                _versionPanel.DotColor = _theme.Error;
+                _versionPanel.Invalidate();
                 _btnBrowse.Enabled = true;
                 _btnSecondary.Enabled = true;
                 _btnSecondary.Text = "Erneut prüfen";
                 _btnPrimary.Enabled = true;
                 _btnPrimary.Text = "Erneut versuchen";
-                _lblStatus.Text = string.Format("Fehler: {0}", ex.Message);
-                _lblStatus.ForeColor = ColorError;
+                _lblStatus.Text = ex.Message;
+                _lblStatus.ForeColor = _theme.Error;
             }
         }
 
@@ -2012,7 +2670,7 @@ namespace HwrAppUpdater
                 if (!_isSwapping && _cts != null)
                 {
                     _btnSecondary.Enabled = false;
-                    _lblStatus.Text = "Breche ab …";
+                    _lblStatus.Text = "Breche ab";
                     _cts.Cancel();
                 }
                 return;
