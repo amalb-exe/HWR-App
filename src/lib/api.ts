@@ -34,7 +34,7 @@ import { fetchIcsText } from "../core/scrapers/timetable";
 import { lastReport, lectureViews, runSync, type SyncOptions } from "../core/sync";
 import { session } from "../core/session";
 import { transport } from "../core/transport";
-import { aiPing } from "./ai";
+import { aiPing, isValidAiKey } from "./ai";
 import type { Course, Exam, FileItem, LectureView, MailItem, Settings, SyncReport, Task } from "../core/types";
 
 /** Settings the UI may change. */
@@ -56,7 +56,9 @@ const EDITABLE = new Set([
   "sync_server",
   "sync_endpoint",
   "ai_mode",
+  "ai_provider",
   "ai_model",
+  "ai_base_url",
   "ai_auto",
   "mail_triage",
   "docs_mode",
@@ -204,6 +206,8 @@ export const api = {
     if (value !== "" && key === "alarm_rules") value = JSON.stringify(parseRules(value));
     if (value !== "" && (key === "sync_server" || key === "sync_endpoint") && !/^https?:\/\/[^/\s]+/i.test(value)) throw new Error("Server-Adresse muss mit https:// beginnen.");
     if (key === "ai_mode" && !["off", "server", "key"].includes(value)) throw new Error("Ungültiger KI-Modus.");
+    if (value !== "" && key === "ai_provider" && !["anthropic", "gemini", "openai", "custom"].includes(value)) throw new Error("Ungültiger KI-Anbieter.");
+    if (value !== "" && key === "ai_base_url" && !/^https?:\/\/[^/\s]+/i.test(value)) throw new Error("API-Basis-URL muss mit http:// oder https:// beginnen.");
     if (key === "timetable_ics_data" && rawValue.length > 0) value = rawValue; // keep the file byte-exact
     if (value === "") await deleteSetting(key);
     else await setSetting(key, value);
@@ -308,11 +312,15 @@ export const api = {
         return { available: false, reason: `Server nicht erreichbar: ${errorMessage(e)}` };
       }
     },
-    hasKey: async (): Promise<boolean> => (await loadSecret("anthropicKey")) != null,
+    hasKey: async (): Promise<boolean> => (await loadSecret("aiKey")) != null || (await loadSecret("anthropicKey")) != null,
     /** Stores the user's own API key encrypted on this device (never synced). Empty = remove. */
     saveKey: async (key: string): Promise<void> => {
-      if (key.trim() && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key.trim())) throw new Error("Das sieht nicht nach einem Claude-API-Schlüssel aus (sk-ant-…).");
-      await saveSecret("anthropicKey", key);
+      const trimmed = key.trim();
+      if (trimmed && !isValidAiKey(trimmed)) {
+        throw new Error("Bitte einen gültigen API-Schlüssel ohne Leerzeichen eingeben (mind. 8 Zeichen).");
+      }
+      await saveSecret("aiKey", trimmed);
+      await saveSecret("anthropicKey", "");
     },
     test: aiPing,
   },

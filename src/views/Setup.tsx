@@ -4,6 +4,7 @@ import TimetableImport from "../components/TimetableImport";
 import { Button, cx, inputClass } from "../components/ui";
 import { DEFAULT_RULES, LEAD_PRESETS } from "../core/alarm";
 import { normalizeIcsUrl } from "../core/icsImport";
+import { detectAiProvider, isValidAiKey } from "../lib/ai";
 import { api, errorMessage, type TimetableSource } from "../lib/api";
 
 /** Reads a course shared via `?kurs=<ics>&name=<label>` (see api.shareCourse). */
@@ -68,6 +69,12 @@ export default function Setup({ onDone }: { onDone: () => void }) {
       await api.alarm.save({ ...DEFAULT_RULES, enabled: alarmOn, leadMin: lead });
       if (aiKey.trim()) {
         await api.ai.saveKey(aiKey);
+        const detected = detectAiProvider(aiKey);
+        if (detected) {
+          await api.setSetting("ai_provider", detected.provider);
+          await api.setSetting("ai_model", detected.model);
+          if (detected.baseUrl) await api.setSetting("ai_base_url", detected.baseUrl);
+        }
         await api.setSetting("ai_mode", "key");
       }
       if (moodleToken.trim()) await api.moodleToken.save(moodleToken);
@@ -86,7 +93,7 @@ export default function Setup({ onDone }: { onDone: () => void }) {
     if (step === 2) {
       // Validate the formats before going on (the values are saved at the end).
       try {
-        if (aiKey.trim() && !/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(aiKey.trim())) throw new Error("Der KI-Schlüssel sollte mit „sk-ant-“ beginnen.");
+        if (aiKey.trim() && !isValidAiKey(aiKey)) throw new Error("Der KI-Schlüssel muss mindestens 8 Zeichen ohne Leerzeichen haben.");
         if (moodleToken.trim() && !/^[0-9a-f]{32}$/i.test(moodleToken.trim())) throw new Error("Ein Moodle-Token besteht aus 32 Zeichen (0–9, a–f).");
         setError(null);
       } catch (e) {
@@ -174,18 +181,18 @@ export default function Setup({ onDone }: { onDone: () => void }) {
               Beides bleibt verschlüsselt auf diesem Gerät und kann jederzeit unter Einstellungen geändert werden.
             </p>
             <label className="block">
-              <span className="mb-1 block text-sm font-medium">Claude-API-Schlüssel</span>
+              <span className="mb-1 block text-sm font-medium">KI-API-Schlüssel</span>
               <input
                 className={inputClass}
                 type="password"
                 autoComplete="off"
-                placeholder="sk-ant-…"
+                placeholder="AIza…, sk-ant-…, sk-…"
                 value={aiKey}
                 onChange={(e) => setAiKey(e.target.value)}
               />
               <span className="mt-1 block text-xs text-slate-500 dark:text-neutral-400">
-                Schaltet KI-Zusammenfassungen, Mail-Einordnung, Themen und Lernpläne frei (console.anthropic.com). Ohne Schlüssel arbeitet die
-                App mit eingebauten Regeln.
+                Unterstützt Gemini (aistudio.google.com/apikey), Claude, OpenAI und kompatible APIs. Ohne Schlüssel arbeitet die App mit
+                eingebauten Regeln.
               </span>
             </label>
             <label className="mt-4 block">

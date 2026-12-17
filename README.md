@@ -38,7 +38,7 @@ Nothing is built in – every user enters their own data, and the app keeps it l
 | HWR login | first launch | Windows Credential Manager (desktop), otherwise AES-GCM with a non-extractable key in IndexedDB |
 | Timetable (.ics link or file) | first launch / *Einstellungen › Stundenplan* | local settings (synced to your devices if device sync is on) |
 | Moodle calendar URL | first launch / *Einstellungen › Moodle-Kalender* | local settings |
-| Claude API key (optional) | first launch / *Einstellungen › KI* | AES-GCM, this device only |
+| AI API key (optional) | first launch / *Einstellungen › KI* | AES-GCM, this device only |
 | Moodle token (optional) | first launch / *Einstellungen › Konto* | AES-GCM, this device only |
 
 The repository contains no tokens, keys or personal data; `.env` and `proxy/data/` are git-ignored.
@@ -86,12 +86,12 @@ Needs macOS + Xcode – either on a Mac (`npm run cap:sync`, `npx cap open ios`,
 
 Set the repository variable `HWR_APP_SERVER=https://…` so the mobile apps use your server for device sync and IMAP by default.
 
-### KI (Claude) einrichten (optional)
-The AI features use the official Anthropic SDK with **Claude Opus 5.5** (`claude-opus-5-5`, selectable: Sonnet 5.5, Haiku 5.5), structured JSON output and the server-side refusal fallback (`fallbacks: "default"`). Without AI, the built-in rules keep working.
-- **Via the HWR App server** (recommended): on the server machine run `ant auth login` (Claude Console sign-in) or put `ANTHROPIC_API_KEY=…` into `.env`; restart the server. In the app: *Einstellungen › Geräte* (device sync on) and *Einstellungen › KI › Über Server*. Optional `AI_DAILY_LIMIT` per account (default 300).
-- **Own key on the device:** *Einstellungen › KI › Eigener Schlüssel* – stored AES-GCM-encrypted on that device only.
+### KI einrichten (optional)
+The AI features support **Google Gemini** (`gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-3.5-flash-lite` via the Gemini Interactions v1 API), **Anthropic Claude** (`claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`), **OpenAI** (`gpt-4.1-mini`, `gpt-4.1`, `gpt-4o`, `o4-mini`), and **any OpenAI-compatible API** (OpenRouter, Groq, Mistral, DeepSeek, xAI, local Ollama). Without AI, the built-in rules keep working.
+- **Via the HWR App server** (recommended for shared Claude access): on the server machine run `ant auth login` (Claude Console sign-in) or put `ANTHROPIC_API_KEY=…` into `.env`; restart the server. In the app: *Einstellungen › Geräte* (device sync on) and *Einstellungen › KI › Über Server*. Optional `AI_DAILY_LIMIT` per account (default 300).
+- **Own key on the device:** *Einstellungen › KI › Eigener Schlüssel* – paste a Gemini (`AIza…`), Claude (`sk-ant-…`), OpenAI (`sk-…`), or OpenAI-compatible key (auto-detected by prefix, stored AES-GCM-encrypted on that device only).
 
-Content (mails, titles/headings/excerpts of documents) is sent to Anthropic only when an AI function runs or automatic mail triage is switched on.
+Content (mails, titles/headings/excerpts of documents) is sent to the configured AI provider only when an AI function runs or automatic mail triage is switched on.
 
 ### 24/7 device sync (free)
 Deploy `sync-worker/` to Cloudflare Workers + D1 (see `sync-worker/README.md`) and enter its URL under *Einstellungen › Geräte*. Devices then stay in sync without a running PC: automatically at start, after changes, every 5 min and when back online; offline changes are sent later, the newest change per setting wins.

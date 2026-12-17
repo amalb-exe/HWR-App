@@ -51,10 +51,10 @@ async function webLoad(): Promise<Credentials | null> {
   return text ? (JSON.parse(text) as Credentials) : null;
 }
 
-export type SecretId = "anthropicKey" | "moodleToken" | "moodleAutoToken";
+export type SecretId = "aiKey" | "anthropicKey" | "moodleToken" | "moodleAutoToken";
 
 /**
- * Other device-local secrets (own Claude API key, own Moodle web-service token): AES-GCM with the same non-extractable key,
+ * Other device-local secrets (own AI API key, own Moodle web-service token): AES-GCM with the same non-extractable key,
  * on every platform. Never synced to other devices.
  */
 export async function saveSecret(id: SecretId, value: string): Promise<void> {
